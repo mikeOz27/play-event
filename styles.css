@@ -59,6 +59,65 @@ html[data-theme="c"][data-mode="dark"] {
   --band: #7c1d16; --snow: #5a3b37; --shadow: 0 4px 14px rgba(0,0,0,.35);
 }
 
+/* =========================================================
+   Temas de Amigo secreto: d (Sobre sellado) | e (Misterio) | f (Confeti)
+   ========================================================= */
+
+/* ---- D · Sobre sellado ---- */
+html[data-theme="d"] {
+  --bg: #f5efe4; --bg-img: none; --card: #fffaf1; --ink: #2b2420; --muted: #7d6e62; --line: #eadfcd;
+  --soft: #efe5d4; --input: #fffdf8; --accent: #7a1f2b; --accent-ink: #fff; --ok: #2f6b4f; --ok-soft: #e4efe7;
+  --danger-soft: #f6e3e2; --dark-btn: #2b2420; --dark-btn-ink: #fffaf1;
+  --hero-ink: var(--ink); --hero-muted: var(--muted);
+  --chip: var(--card); --chip-ink: var(--muted); --chip-strong: var(--accent);
+  --snow: #c9b8a0; --shadow: 0 2px 0 var(--line);
+}
+html[data-theme="d"][data-mode="dark"] {
+  --bg: #1b1714; --card: #26201b; --ink: #f1e8dc; --muted: #b2a291; --line: #3a3029;
+  --soft: #322a23; --input: #1f1a16; --accent: #d0505e; --accent-ink: #fff; --ok: #6fc79b; --ok-soft: #1f3529;
+  --danger-soft: #3d2120; --dark-btn: #f1e8dc; --dark-btn-ink: #1b1714;
+  --chip-strong: #eba3ab; --snow: #4a3f36; --shadow: 0 2px 0 #120f0d;
+}
+
+/* ---- E · Misterio ---- */
+html[data-theme="e"] {
+  --bg: #efeaf8;
+  --bg-img: radial-gradient(900px 480px at 50% -10%, rgba(91,60,196,.22) 0%, transparent 65%);
+  --card: #fff; --ink: #221b33; --muted: #706787; --line: #e6e0f2; --soft: #f1ecfb; --input: #fff;
+  --accent: #5b3cc4; --accent-ink: #fff; --ok: #2f7a5c; --ok-soft: #e3f2eb; --danger-soft: #f8e7ea;
+  --dark-btn: #221b33; --dark-btn-ink: #fff;
+  --hero-ink: var(--ink); --hero-muted: var(--muted);
+  --chip: rgba(91,60,196,.08); --chip-ink: var(--muted); --chip-strong: #5b3cc4;
+  --snow: rgba(91,60,196,.25); --shadow: 0 10px 28px rgba(40,20,90,.10);
+}
+html[data-theme="e"][data-mode="dark"] {
+  --bg: #0e0b1a;
+  --bg-img: radial-gradient(900px 480px at 50% -10%, rgba(155,123,255,.25) 0%, transparent 65%);
+  --card: #1a1530; --ink: #ece8fb; --muted: #a59dc4; --line: #2b2449; --soft: #251e40; --input: #141026;
+  --accent: #9b7bff; --accent-ink: #120d24; --ok: #6fd3a5; --ok-soft: #1b3a2e; --danger-soft: #3a1f2a;
+  --dark-btn: #ece8fb; --dark-btn-ink: #120d24;
+  --chip: rgba(155,123,255,.12); --chip-strong: #c9b8ff; --snow: rgba(155,123,255,.35);
+  --shadow: 0 10px 28px rgba(0,0,0,.45);
+}
+
+/* ---- F · Confeti ---- */
+html[data-theme="f"] {
+  --bg: #fff8f3; --bg-img: none; --card: #fff; --ink: #1f2430; --muted: #6b7180; --line: #f1e6de;
+  --soft: #fff0e6; --input: #fff; --accent: #ff5a5f; --accent-ink: #fff; --ok: #0e9f8f; --ok-soft: #e0f5f2;
+  --danger-soft: #ffe8e8; --dark-btn: #1f2430; --dark-btn-ink: #fff;
+  --hero-ink: var(--ink); --hero-muted: var(--muted);
+  --chip: var(--card); --chip-ink: var(--muted); --chip-strong: #0e9f8f;
+  --party: linear-gradient(120deg, #ff5a5f, #ff9f43 50%, #ffd23f);
+  --snow: #ff9f43; --shadow: 0 4px 14px rgba(0,0,0,.06);
+}
+html[data-theme="f"][data-mode="dark"] {
+  --bg: #13151c; --card: #1d2029; --ink: #eef0f5; --muted: #a2a8b6; --line: #2b2f3b;
+  --soft: #262a35; --input: #171920; --accent: #ff6b70; --accent-ink: #1a0b0c; --ok: #3fd6c4; --ok-soft: #173a36;
+  --danger-soft: #3b1f22; --dark-btn: #eef0f5; --dark-btn-ink: #13151c;
+  --chip-strong: #3fd6c4; --party: linear-gradient(120deg, #b8343a, #c06a1f 50%, #b39016);
+  --shadow: none;
+}
+
 html[data-mode="dark"] { color-scheme: dark; }
 
 /* =========================================================
@@ -264,7 +323,8 @@ label, .row > * { min-width: 0; }
 
 .art { height: 120px; display: flex; align-items: center; justify-content: center; }
 .art > span { display: none; }
-html[data-theme="a"] .art-a, html[data-theme="b"] .art-b, html[data-theme="c"] .art-c { display: inline-flex; }
+html[data-theme="a"] .art-a, html[data-theme="b"] .art-b, html[data-theme="c"] .art-c,
+html[data-theme="d"] .art-d, html[data-theme="e"] .art-e, html[data-theme="f"] .art-f { display: inline-flex; }
 
 /* A: regalo envuelto que se sacude */
 .art-a { animation: wiggle 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
@@ -376,6 +436,15 @@ html[data-theme="c"] .chip { box-shadow: var(--shadow); border: 1px solid var(--
 .swatch-b i:nth-child(2) { background: #ffe9a8; }
 .swatch-c { background: repeating-linear-gradient(-45deg, #b3261e 0 8px, #fff 8px 16px); }
 .swatch-c i { background: #fff7ef; }
+.swatch-d { background: #f5efe4; border: 1px solid #eadfcd; align-items: center; justify-content: center; }
+.swatch-d i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #b64553, #7a1f2b 65%); }
+.swatch-d i + i { display: none; }
+.swatch-e { background: radial-gradient(circle at 50% 0%, #9b7bff, #2b1d63 80%); }
+.swatch-e i:nth-child(2) { background: #c9b8ff; }
+.swatch-f { background: linear-gradient(120deg, #ff5a5f, #ff9f43 50%, #ffd23f); }
+.swatch-f i:nth-child(2) { background: #0e9f8f; }
+.theme-group + .theme-group { margin-top: 18px; }
+.theme-group h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
 
 .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--soft); padding: 4px; border-radius: 12px; }
 .segmented button {
@@ -520,3 +589,84 @@ textarea { resize: vertical; min-height: 64px; }
   font-size: .875rem; margin: 0 0 12px;
 }
 .field-label { font-size: .875rem; color: var(--muted); margin-bottom: -6px; }
+
+
+/* =========================================================
+   Detalles de los temas de Amigo secreto
+   ========================================================= */
+/* Partículas: sobres (D), signos de pregunta (E), confeti (F) */
+#snow i { position: absolute; top: -30px; width: 7px; height: 11px; border-radius: 2px;
+  animation: snow-fall linear infinite, conf-spin 1.6s linear infinite; }
+@keyframes conf-spin { to { rotate: 360deg; } }
+html[data-theme="e"] #snow span { font-weight: 800; animation-name: rise-up, snow-sway; top: auto; bottom: -40px; }
+@keyframes rise-up { to { transform: translateY(-115vh) rotate(-20deg); } }
+
+/* D · carta confidencial */
+html[data-theme="d"] h1, html[data-theme="d"] h2, html[data-theme="d"] .brand,
+html[data-theme="d"] .reveal .back .name { font-family: Georgia, "Times New Roman", serif; }
+html[data-theme="d"] .page-hero h1 { font-style: italic; font-size: 1.8rem; }
+html[data-theme="d"] .chip { border: 1px solid var(--line); box-shadow: var(--shadow); }
+html[data-theme="d"] .stamp { display: block; }
+.stamp {
+  display: none; position: absolute; top: 12px; right: 14px; z-index: 2;
+  font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 700;
+  color: var(--accent); border: 1.5px solid var(--accent); border-radius: 4px; padding: 2px 7px;
+  transform: rotate(8deg); opacity: .85;
+}
+.art-d { animation: float 3s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-6px); } }
+.envelope { position: relative; width: 156px; height: 100px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+.envelope::before { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to top right, transparent 49.4%, var(--line) 50%, transparent 50.6%),
+              linear-gradient(to top left, transparent 49.4%, var(--line) 50%, transparent 50.6%); }
+.envelope .flap { position: absolute; left: 0; right: 0; top: 0; height: 58px; background: var(--card);
+  clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.envelope .seal { position: absolute; left: 50%; top: 40px; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #b64553, #7a1f2b 65%); color: #f5d9c8;
+  display: grid; place-items: center; font: 700 1rem Georgia, serif; box-shadow: 0 2px 5px rgba(0,0,0,.25);
+  animation: pulse 2.6s ease-in-out infinite; }
+
+/* E · misterio */
+html[data-theme="e"] .hero-tree { display: block; font-size: 56px; text-align: center; line-height: 1.1;
+  animation: peek 3.2s ease-in-out infinite; }
+@keyframes peek { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) translateY(-3px); } }
+html[data-theme="e"] .page-hero { text-align: center; }
+html[data-theme="e"] .countdown { display: block; text-align: center; color: var(--hero-muted); font-size: .85rem; margin-top: 6px; }
+html[data-theme="e"] .countdown b { display: block; font-size: 2.4rem; line-height: 1; color: var(--accent); animation: pulse 2s ease-in-out infinite; }
+html[data-theme="e"][data-mode="dark"] .card { border-color: var(--line); }
+.art-e { animation: tilt 3s ease-in-out infinite; }
+@keyframes tilt { 50% { transform: rotate(3deg) translateY(-4px); } }
+.qcard { position: relative; overflow: hidden; width: 96px; height: 128px; border-radius: 14px;
+  background: linear-gradient(145deg, #7b5cf0, #3a2391); color: #fff;
+  display: grid; place-items: center; font-size: 62px; font-weight: 800; line-height: 1;
+  box-shadow: 0 10px 24px rgba(91,60,196,.4); }
+.qcard::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.35) 50%, transparent 65%);
+  background-size: 250% 100%; animation: glint 2.8s linear infinite; }
+@keyframes glint { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+/* Después del sorteo, los demás participantes salen borrosos (toca para ver) */
+html[data-theme="e"] .secret-names .person.other .person-info { filter: blur(5px); transition: filter .25s; cursor: pointer; }
+html[data-theme="e"] .secret-names .person.other:hover .person-info,
+html[data-theme="e"] .secret-names .person.other.peek .person-info { filter: none; }
+.secret-hint { display: none; }
+html[data-theme="e"] .secret-hint:has(+ .secret-names) { display: block; }
+
+/* F · confeti: encabezado de fiesta */
+html[data-theme="f"] .page-hero {
+  background: var(--party); color: #fff; border-radius: 22px; padding: 18px 18px 16px;
+  box-shadow: 0 10px 24px rgba(255,90,95,.25);
+  animation: rise .45s cubic-bezier(.2,.8,.2,1) both;
+}
+html[data-theme="f"][data-mode="dark"] .page-hero { box-shadow: none; }
+html[data-theme="f"] .page-hero h1, html[data-theme="f"] .page-hero .hero-muted { color: #fff; }
+html[data-theme="f"] .page-hero .hero-muted { opacity: .9; }
+html[data-theme="f"] .page-hero .kind-tag { background: rgba(255,255,255,.25); color: #fff; }
+html[data-theme="f"] .chip { box-shadow: var(--shadow); border: 1px solid var(--line); }
+html[data-theme="f"] .badge.ok { background: var(--ok); color: #fff; }
+.art-f { position: relative; }
+.scratch { position: relative; width: 190px; height: 100px; border-radius: 14px; overflow: hidden;
+  background: repeating-linear-gradient(45deg, #c9ced8 0 10px, #b8bec9 10px 20px);
+  display: grid; place-items: center; color: #4a505c; font-weight: 800; font-size: .85rem; letter-spacing: .08em; }
+html[data-mode="dark"] .scratch { background: repeating-linear-gradient(45deg, #545a68 0 10px, #4a505d 10px 20px); color: #e3e6ee; }
+.scratch .coin { position: absolute; right: 14px; bottom: 8px; font-size: 28px; animation: rub 1.6s ease-in-out infinite; }
+@keyframes rub { 0%, 100% { transform: translate(0, 0) rotate(-10deg); } 50% { transform: translate(-60px, -30px) rotate(10deg); } }

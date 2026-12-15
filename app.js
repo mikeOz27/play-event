@@ -145,17 +145,46 @@ const THEMES = {
   a: { name: 'Nieve suave', desc: 'Claro con luces de colores' },
   c: { name: 'Bastón de caramelo', desc: 'Rojo cálido y festivo' },
 };
+// Temas para eventos de Amigo secreto
+const SECRET_THEMES = {
+  e: { name: 'Misterio', desc: 'Violeta, antifaz y signos ?', icon: '🎭', tap: 'Voltea la carta para descubrir a tu amigo secreto' },
+  d: { name: 'Sobre sellado', desc: 'Carta confidencial con sello', icon: '✉️', tap: 'Rompe el sello para ver a tu amigo secreto' },
+  f: { name: 'Confeti', desc: 'Fiesta de colores', icon: '🎉', tap: 'Raspa para descubrir a tu amigo secreto' },
+};
 const MODES = { light: 'Claro', dark: 'Oscuro', auto: 'Automático' };
 const prefs = {
   theme: THEMES[localStorage.getItem('theme')] ? localStorage.getItem('theme') : 'b',
+  secret: SECRET_THEMES[localStorage.getItem('themeSecret')] ? localStorage.getItem('themeSecret') : 'e',
   mode: MODES[localStorage.getItem('mode')] ? localStorage.getItem('mode') : 'auto',
   motion: localStorage.getItem('motion') === 'off' ? 'off' : 'on',
 };
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
+// Qué tipo de evento se está viendo: 'navidad' (temas A-C) o 'secreto' (temas D-F)
+let scene = 'navidad';
+const kindCache = JSON.parse(localStorage.getItem('kinds') || '{}');   // código -> tipo, evita parpadeos
+function rememberKind(code, kind) {
+  if (kindCache[code] === kind) return;
+  kindCache[code] = kind;
+  localStorage.setItem('kinds', JSON.stringify(kindCache));
+}
+function setScene(kind) {
+  scene = kind === 'secreto' ? 'secreto' : 'navidad';
+  applyTheme();
+}
+
 function applyTheme() {
   const root = document.documentElement;
-  root.dataset.theme = prefs.theme;
+  const theme = scene === 'secreto' ? prefs.secret : prefs.theme;
+  const changed = root.dataset.theme !== theme;
+  root.dataset.theme = theme;
+  if (changed) document.getElementById('snow')?.remove();
+  ensureSnow();
+  const brand = document.querySelector('.brand');
+  if (brand) brand.innerHTML = scene === 'secreto'
+    ? '<span aria-hidden="true">🤫</span> Amigo Secreto'
+    : '<span aria-hidden="true">🎁</span> Amigo Navideño';
+  document.title = scene === 'secreto' ? 'Amigo Secreto' : 'Amigo Navideño';
   root.dataset.mode = prefs.mode === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : prefs.mode;
   root.dataset.motion = prefs.motion;
 }
@@ -164,28 +193,43 @@ darkQuery.addEventListener('change', applyTheme);
 function setPrefs(next, { sync = true } = {}) {
   Object.assign(prefs, next);
   localStorage.setItem('theme', prefs.theme);
+  localStorage.setItem('themeSecret', prefs.secret);
   localStorage.setItem('mode', prefs.mode);
   localStorage.setItem('motion', prefs.motion);
   applyTheme();
   // Se guarda también en la cuenta para que te siga en otros dispositivos
-  if (sync && user) sb.auth.updateUser({ data: { theme: prefs.theme, mode: prefs.mode } }).catch(() => {});
+  if (sync && user) sb.auth.updateUser({ data: { theme: prefs.theme, theme_secret: prefs.secret, mode: prefs.mode } }).catch(() => {});
 }
 
 function loadPrefsFromAccount() {
   const md = user?.user_metadata || {};
-  if (THEMES[md.theme] || MODES[md.mode]) {
-    setPrefs({ theme: THEMES[md.theme] ? md.theme : prefs.theme, mode: MODES[md.mode] ? md.mode : prefs.mode }, { sync: false });
+  if (THEMES[md.theme] || MODES[md.mode] || SECRET_THEMES[md.theme_secret]) {
+    setPrefs({
+      theme: THEMES[md.theme] ? md.theme : prefs.theme,
+      secret: SECRET_THEMES[md.theme_secret] ? md.theme_secret : prefs.secret,
+      mode: MODES[md.mode] ? md.mode : prefs.mode,
+    }, { sync: false });
   }
 }
 
 /* ---------- escena: nieve en todas las páginas ---------- */
+const CONFETTI = ['#ff5a5f', '#ffd23f', '#0e9f8f', '#5b8cff', '#ff9f43', '#c86bfa'];
 function ensureSnow() {
   if (document.getElementById('snow')) return;
   const snow = document.createElement('div');
   snow.id = 'snow';
   snow.setAttribute('aria-hidden', 'true');
-  const flakes = ['❄', '❅', '•', '❆', '•'];
-  snow.innerHTML = Array.from({ length: 36 }, (_, i) => {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === 'f') {
+    snow.innerHTML = Array.from({ length: 34 }, (_, i) => `<i style="left:${Math.random() * 100}%;
+      background:${CONFETTI[i % CONFETTI.length]};animation-duration:${5 + Math.random() * 5}s,${1 + Math.random() * 2}s;
+      animation-delay:-${Math.random() * 10}s,0s;opacity:${0.55 + Math.random() * 0.45}"></i>`).join('');
+    document.body.prepend(snow);
+    return;
+  }
+  const flakes = theme === 'd' ? ['✉'] : theme === 'e' ? ['?'] : ['❄', '❅', '•', '❆', '•'];
+  const count = theme === 'd' ? 16 : theme === 'e' ? 20 : 36;
+  snow.innerHTML = Array.from({ length: count }, (_, i) => {
     const size = 8 + Math.random() * 14;
     return `<span style="left:${Math.random() * 100}%;font-size:${size}px;
       animation-duration:${8 + Math.random() * 10}s,${3 + Math.random() * 3}s;
@@ -212,6 +256,7 @@ async function route() {
   if (!user) return renderAuth();
 
   const [view, param] = (location.hash.slice(2) || '').split('/');
+  setScene(view === 'g' && param ? kindCache[param.toUpperCase()] : 'navidad');
   try {
     if (view === 'unirse' && param) return await joinByCode(param.toUpperCase());
     if (view === 'g' && param) return await renderGroup(param.toUpperCase());
@@ -308,6 +353,7 @@ async function renderHome() {
     .order('joined_at', { ascending: false });
   if (error) throw error;
   const groups = (data || []).map((r) => r.group).filter(Boolean);
+  groups.forEach((g) => rememberKind(g.code, g.kind));
 
   // Avisos de grupos de los que te quitaron (se pueden cerrar)
   const { data: removals } = await sb.rpc('my_removals');
@@ -472,6 +518,9 @@ async function renderGroup(code) {
   const me = members.find((m) => m.user_id === user.id);
   const link = joinLink(g.code);
   const K = kindOf(g);
+  rememberKind(g.code, g.kind);
+  setScene(g.kind);
+  const secret = g.kind === 'secreto';
   const waText = encodeURIComponent(`🎁 Únete a nuestro ${K.friend} "${g.name}": ${link}`);
   const full = g.max_members != null && members.length >= g.max_members;
   const days = daysUntil(g.event_date);
@@ -488,7 +537,7 @@ async function renderGroup(code) {
   app.innerHTML = `
     <a href="#/" class="link small back">← Mis grupos</a>
     <div class="page-hero group-hero">
-      <span class="hero-tree" aria-hidden="true">${K.icon}</span>
+      <span class="hero-tree" aria-hidden="true">${secret ? SECRET_THEMES[prefs.secret].icon : K.icon}</span>
       <span class="kind-tag">${K.icon} ${K.label}</span>
       <h1>${esc(g.name)}</h1>
       ${g.event_date ? `<p class="hero-muted">Intercambio el ${esc(fmtDate(g.event_date))}</p>` : ''}
@@ -514,12 +563,16 @@ async function renderGroup(code) {
         ${match ? `
           <button class="reveal" id="reveal" aria-label="Revelar a tu ${K.friend}">
             <span class="face front">
+              <span class="stamp">Top secret</span>
               <span class="art" aria-hidden="true">
                 <span class="art-a"><span class="box"><span class="lid"></span><span class="bow">🎀</span></span></span>
                 <span class="art-b">🎁</span>
                 <span class="art-c"><span class="ornament"></span></span>
+                <span class="art-d"><span class="envelope"><span class="flap"></span><span class="seal">S</span></span></span>
+                <span class="art-e"><span class="qcard">?</span></span>
+                <span class="art-f"><span class="scratch">RASPA AQUÍ<span class="coin">🪙</span></span></span>
               </span>
-              <span class="small muted">Toca para descubrir a tu ${K.friend}</span>
+              <span class="small muted">${secret ? SECRET_THEMES[prefs.secret].tap : `Toca para descubrir a tu ${K.friend}`}</span>
             </span>
             <span class="face back">
               ${avatar(match.name, match.avatar_url, 56)}
@@ -555,9 +608,10 @@ async function renderGroup(code) {
 
     <section class="card">
       <h2>Participantes (${members.length})</h2>
-      <div>
+      <p class="muted small secret-hint">🤫 Los nombres están ocultos. Toca uno para verlo.</p>
+      <div class="${secret && g.drawn_at ? 'secret-names' : ''}">
         ${members.map((m) => `
-          <div class="person">
+          <div class="person ${m.user_id === user.id ? '' : 'other'}">
             <span class="person-info">${avatar(m.name, m.avatar_url, 34)}
               <span>${esc(m.name)}
                 ${m.user_id === user.id ? '<span class="muted small">(tú)</span>' : ''}
@@ -608,6 +662,9 @@ async function renderGroup(code) {
       });
     };
   }
+
+  app.querySelectorAll('.secret-names .person.other .person-info').forEach((el) =>
+    el.onclick = () => el.parentElement.classList.toggle('peek'));
 
   const reveal = $('#reveal');
   if (reveal) reveal.onclick = () => {
@@ -776,12 +833,26 @@ function renderSettings() {
 
     <section class="card">
       <h2>Tema</h2>
-      <div class="theme-grid">
-        ${Object.entries(THEMES).map(([id, t]) => `
-          <button class="theme-tile ${prefs.theme === id ? 'selected' : ''}" data-theme-id="${id}" aria-pressed="${prefs.theme === id}">
-            <span class="swatch swatch-${id}" aria-hidden="true"><i></i><i></i><i></i></span>
-            <strong>${t.name}</strong><span class="muted small">${t.desc}</span>
-          </button>`).join('')}
+      <div class="theme-group">
+        <h3>🎄 Amigo navideño</h3>
+        <div class="theme-grid">
+          ${Object.entries(THEMES).map(([id, t]) => `
+            <button class="theme-tile ${prefs.theme === id ? 'selected' : ''}" data-theme-id="${id}" aria-pressed="${prefs.theme === id}">
+              <span class="swatch swatch-${id}" aria-hidden="true"><i></i><i></i><i></i></span>
+              <strong>${t.name}</strong><span class="muted small">${t.desc}</span>
+            </button>`).join('')}
+        </div>
+      </div>
+      <div class="theme-group">
+        <h3>🤫 Amigo secreto</h3>
+        <div class="theme-grid">
+          ${Object.entries(SECRET_THEMES).map(([id, t]) => `
+            <button class="theme-tile ${prefs.secret === id ? 'selected' : ''}" data-secret-id="${id}" aria-pressed="${prefs.secret === id}">
+              <span class="swatch swatch-${id}" aria-hidden="true"><i></i><i></i><i></i></span>
+              <strong>${t.name}</strong><span class="muted small">${t.desc}</span>
+            </button>`).join('')}
+        </div>
+        <p class="muted small" style="margin:8px 0 0">Se usa automáticamente en los eventos de Amigo secreto. Al elegirlo, lo ves aquí mismo.</p>
       </div>
       <h2 style="margin-top:20px">Apariencia</h2>
       <div class="segmented" role="group" aria-label="Apariencia">
@@ -848,7 +919,16 @@ function renderSettings() {
 
   app.querySelectorAll('[data-theme-id]').forEach((b) => b.onclick = () => {
     setPrefs({ theme: b.dataset.themeId });
+    setScene('navidad');
     renderSettings();
+  });
+  app.querySelectorAll('[data-secret-id]').forEach((b) => {
+    b.onclick = () => {
+      setPrefs({ secret: b.dataset.secretId });
+      setScene('secreto');   // vista previa en esta misma página
+      toast(`${SECRET_THEMES[b.dataset.secretId].name}: así se verán tus eventos de Amigo secreto`);
+      renderSettings();
+    };
   });
   app.querySelectorAll('[data-mode-id]').forEach((b) => b.onclick = () => {
     setPrefs({ mode: b.dataset.modeId });

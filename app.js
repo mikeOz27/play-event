@@ -90,6 +90,55 @@ function avatar(name, url, size = 36) {
     : `<span class="avatar initials" style="${style}" aria-hidden="true">${esc(initials)}</span>`;
 }
 
+/* ---------- tipos de juego y campos del evento ---------- */
+const KINDS = {
+  navidad: { label: 'Amigo navideño', short: 'Navideño', icon: '🎄', friend: 'amigo navideño' },
+  secreto: { label: 'Amigo secreto', short: 'Secreto', icon: '🤫', friend: 'amigo secreto' },
+};
+const kindOf = (g) => KINDS[g?.kind] || KINDS.navidad;
+
+// Campos compartidos por "Crear" y "Editar" (g = evento existente o vacío)
+function eventFields(g = {}) {
+  const kind = KINDS[g.kind] ? g.kind : 'navidad';
+  return `
+    <div class="field-label">Tipo de juego</div>
+    <div class="segmented two" role="group" aria-label="Tipo de juego">
+      ${Object.entries(KINDS).map(([id, k]) => `
+        <button type="button" data-kind="${id}" class="${kind === id ? 'selected' : ''}" aria-pressed="${kind === id}" title="${k.label}">${k.icon} ${k.short}</button>`).join('')}
+    </div>
+    <input type="hidden" name="kind" value="${kind}">
+    <label>Nombre del evento<input name="name" required maxlength="80" value="${esc(g.name || '')}" placeholder="Navidad familia 2026"></label>
+    <div class="row">
+      <label>Presupuesto (opcional)<input name="budget" inputmode="numeric" maxlength="16" value="${esc(g.budget ? fmtMoney(g.budget) : '')}" placeholder="$50.000"></label>
+      <label>Fecha del intercambio<input name="date" type="date" value="${esc(g.event_date || '')}"></label>
+    </div>
+    <label>Máximo de personas (opcional)<input name="max" type="number" inputmode="numeric" min="${MIN_PLAYERS}" max="200" value="${esc(g.max_members || '')}" placeholder="Sin límite · mínimo ${MIN_PLAYERS}"></label>
+    <label>Detalles (opcional)<textarea name="notes" rows="2" maxlength="300" placeholder="Lugar, hora, reglas… Ej: Casa de la abuela, 7 p.m., regalo envuelto">${esc(g.notes || '')}</textarea></label>`;
+}
+
+function wireEventFields(form) {
+  const budget = form.elements.budget;
+  budget.oninput = () => { budget.value = budget.value.replace(/\D/g, '') ? fmtMoney(budget.value) : ''; };
+  form.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
+    form.elements.kind.value = b.dataset.kind;
+    form.querySelectorAll('[data-kind]').forEach((x) => {
+      x.classList.toggle('selected', x === b); x.setAttribute('aria-pressed', x === b);
+    });
+  });
+}
+
+// Lee el formulario y lo convierte en parámetros para create_group / update_group
+function eventParams(form) {
+  const f = Object.fromEntries(new FormData(form));
+  const max = f.max ? Number(f.max) : null;
+  if (max != null && (!Number.isInteger(max) || max < MIN_PLAYERS || max > 200))
+    throw new Error(`El máximo de personas debe estar entre ${MIN_PLAYERS} y 200`);
+  return {
+    p_name: f.name.trim(), p_budget: fmtMoney(f.budget) || null, p_date: f.date || null,
+    p_kind: f.kind, p_max: max, p_notes: f.notes.trim() || null,
+  };
+}
+
 /* ---------- temas ---------- */
 const THEMES = {
   b: { name: 'Noche de pino', desc: 'Verde, nieve y dorado' },
@@ -254,7 +303,7 @@ async function renderHome() {
   const hasName = Boolean(savedName) && savedName.toLowerCase() !== (user?.email || '').split('@')[0].toLowerCase();
   app.innerHTML = '<p class="loading">Cargando…</p>';
   const { data, error } = await sb.from('members')
-    .select('joined_at, group:groups(name, code, drawn_at, event_date, budget)')
+    .select('joined_at, group:groups(name, code, drawn_at, event_date, budget, kind)')
     .eq('user_id', user.id)
     .order('joined_at', { ascending: false });
   if (error) throw error;
@@ -269,7 +318,7 @@ async function renderHome() {
     <div class="page-hero">
       <span class="hero-tree" aria-hidden="true">🎄</span>
       <h1>${hasName ? `Hola, ${esc(myName())} 👋` : 'Hola 👋'}</h1>
-      <p class="hero-muted">Crea un grupo para tu familia o únete con un código.</p>
+      <p class="hero-muted">Crea un amigo navideño o amigo secreto, o únete con un código.</p>
     </div>
 
     ${notices.map((r) => `
@@ -295,10 +344,10 @@ async function renderHome() {
       <ul class="list">
         ${groups.map((g) => {
           const d = daysUntil(g.event_date);
-          const sub = [g.event_date && fmtDate(g.event_date), g.budget && fmtMoney(g.budget)].filter(Boolean).join(' · ');
+          const sub = [kindOf(g).label, g.event_date && fmtDate(g.event_date), g.budget && fmtMoney(g.budget)].filter(Boolean).join(' · ');
           return `
           <li><a class="group-link" href="#/g/${esc(g.code)}">
-            <span class="group-icon" aria-hidden="true">${g.drawn_at ? '🎁' : '🎄'}</span>
+            <span class="group-icon" aria-hidden="true">${g.drawn_at ? '🎁' : kindOf(g).icon}</span>
             <span class="grow"><strong>${esc(g.name)}</strong>
               ${sub ? `<br><span class="muted small">${esc(sub)}</span>` : ''}</span>
             <span class="badge ${g.drawn_at ? 'ok' : ''}">${g.drawn_at ? 'Sorteado'
@@ -317,14 +366,10 @@ async function renderHome() {
     </section>
 
     <section class="card">
-      <h2>Crear un grupo</h2>
+      <h2>Crear un evento</h2>
       <form id="create">
-        <label>Nombre del grupo<input name="name" required maxlength="80" placeholder="Navidad familia 2026"></label>
-        <div class="row">
-          <label>Presupuesto (opcional)<input name="budget" inputmode="numeric" maxlength="16" placeholder="$50.000"></label>
-          <label>Fecha del intercambio<input name="date" type="date"></label>
-        </div>
-        <button class="btn primary block" type="submit">Crear grupo</button>
+        ${eventFields()}
+        <button class="btn primary block" type="submit">Crear evento</button>
       </form>
     </section>`;
 
@@ -347,18 +392,14 @@ async function renderHome() {
       renderHome();
     });
   };
-  const budget = $('#create input[name="budget"]');
-  budget.oninput = () => { budget.value = budget.value.replace(/\D/g, '') ? fmtMoney(budget.value) : ''; };
+  wireEventFields($('#create'));
 
   $('#create').onsubmit = (ev) => {
     ev.preventDefault();
-    const f = Object.fromEntries(new FormData(ev.target));
     busy(ev.submitter, async () => {
-      const { data: code, error } = await sb.rpc('create_group', {
-        p_name: f.name, p_my_name: myName(), p_budget: fmtMoney(f.budget) || null, p_date: f.date || null,
-      });
+      const { data: code, error } = await sb.rpc('create_group', { ...eventParams(ev.target), p_my_name: myName() });
       if (error) throw error;
-      toast('Grupo creado. ¡Comparte el enlace!');
+      toast('Evento creado. ¡Comparte el enlace!');
       go('#/g/' + code);
     });
   };
@@ -430,7 +471,9 @@ async function renderGroup(code) {
   const isOwner = g.owner_id === user.id;
   const me = members.find((m) => m.user_id === user.id);
   const link = joinLink(g.code);
-  const waText = encodeURIComponent(`🎁 Únete a nuestro amigo navideño "${g.name}": ${link}`);
+  const K = kindOf(g);
+  const waText = encodeURIComponent(`🎁 Únete a nuestro ${K.friend} "${g.name}": ${link}`);
+  const full = g.max_members != null && members.length >= g.max_members;
   const days = daysUntil(g.event_date);
   const missing = Math.max(0, MIN_PLAYERS - members.length);
 
@@ -439,30 +482,44 @@ async function renderGroup(code) {
     g.event_date && (days != null && days > 0
       ? `<div class="chip"><b>${days} ${days === 1 ? 'día' : 'días'}</b>para el ${esc(fmtShortDate(g.event_date))}</div>`
       : `<div class="chip"><b>${days === 0 ? '¡Hoy!' : esc(fmtShortDate(g.event_date))}</b>intercambio</div>`),
-    `<div class="chip"><b>${members.length}</b>${members.length === 1 ? 'persona' : 'personas'}</div>`,
+    `<div class="chip"><b>${members.length}${g.max_members ? `/${g.max_members}` : ''}</b>${g.max_members ? 'cupos' : members.length === 1 ? 'persona' : 'personas'}</div>`,
   ].filter(Boolean);
 
   app.innerHTML = `
     <a href="#/" class="link small back">← Mis grupos</a>
     <div class="page-hero group-hero">
-      <span class="hero-tree" aria-hidden="true">🎄</span>
+      <span class="hero-tree" aria-hidden="true">${K.icon}</span>
+      <span class="kind-tag">${K.icon} ${K.label}</span>
       <h1>${esc(g.name)}</h1>
       ${g.event_date ? `<p class="hero-muted">Intercambio el ${esc(fmtDate(g.event_date))}</p>` : ''}
       ${days != null && days > 0 ? `<div class="countdown"><b>${days}</b>${days === 1 ? 'día' : 'días'} para el intercambio</div>` : ''}
     </div>
     <div class="chips" style="grid-template-columns:repeat(${chips.length},1fr)">${chips.join('')}</div>
+    ${g.notes ? `<section class="card details"><h2>📍 Detalles</h2><p class="pre">${esc(g.notes)}</p></section>` : ''}
+    ${isOwner ? `
+      <div class="center edit-row"><button class="btn" id="edit-toggle" aria-expanded="false">✏️ Editar evento</button></div>
+      <section class="card" id="edit-card" hidden>
+        <h2>Editar evento</h2>
+        <form id="edit">
+          ${eventFields(g)}
+          <div class="actions">
+            <button class="btn primary" type="submit">Guardar cambios</button>
+            <button class="btn" type="button" id="edit-cancel">Cancelar</button>
+          </div>
+        </form>
+      </section>` : ''}
 
     ${g.drawn_at ? `
       <section class="card">
         ${match ? `
-          <button class="reveal" id="reveal" aria-label="Revelar a tu amigo navideño">
+          <button class="reveal" id="reveal" aria-label="Revelar a tu ${K.friend}">
             <span class="face front">
               <span class="art" aria-hidden="true">
                 <span class="art-a"><span class="box"><span class="lid"></span><span class="bow">🎀</span></span></span>
                 <span class="art-b">🎁</span>
                 <span class="art-c"><span class="ornament"></span></span>
               </span>
-              <span class="small muted">Toca para descubrir a tu amigo navideño</span>
+              <span class="small muted">Toca para descubrir a tu ${K.friend}</span>
             </span>
             <span class="face back">
               ${avatar(match.name, match.avatar_url, 56)}
@@ -481,6 +538,7 @@ async function renderGroup(code) {
     : `
       <section class="card">
         <h2>Invita a la familia</h2>
+        ${full ? `<p class="full-note">El grupo está lleno (${g.max_members} personas).${isOwner ? ' Puedes ampliar el cupo en "Editar evento".' : ''}</p>` : ''}
         <div class="share">
           <div><div class="muted small">Código</div><div class="code">${esc(g.code)}</div></div>
           <div class="actions">
@@ -529,6 +587,28 @@ async function renderGroup(code) {
       </section>` : ''}`;
 
   /* eventos */
+  const editCard = $('#edit-card');
+  if (editCard) {
+    const toggle = $('#edit-toggle');
+    const setOpen = (open) => {
+      editCard.hidden = !open; toggle.setAttribute('aria-expanded', open);
+      toggle.textContent = open ? 'Cerrar edición' : '✏️ Editar evento';
+      if (open) editCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    toggle.onclick = () => setOpen(editCard.hidden);
+    $('#edit-cancel').onclick = () => setOpen(false);
+    wireEventFields($('#edit'));
+    $('#edit').onsubmit = (ev) => {
+      ev.preventDefault();
+      busy(ev.submitter, async () => {
+        const { error } = await sb.rpc('update_group', { ...eventParams(ev.target), p_group: g.id });
+        if (error) throw error;
+        toast('Evento actualizado');
+        renderGroup(code);
+      });
+    };
+  }
+
   const reveal = $('#reveal');
   if (reveal) reveal.onclick = () => {
     reveal.classList.toggle('open');

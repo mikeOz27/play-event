@@ -248,6 +248,9 @@ function renderAuth(mode = 'login') {
 }
 
 async function renderHome() {
+  // Sin nombre, o con un nombre que es solo el inicio del correo -> pedir cómo le llama la familia
+  const savedName = user?.user_metadata?.name?.trim() || '';
+  const hasName = Boolean(savedName) && savedName.toLowerCase() !== (user?.email || '').split('@')[0].toLowerCase();
   app.innerHTML = '<p class="loading">Cargando…</p>';
   const { data, error } = await sb.from('members')
     .select('joined_at, group:groups(name, code, drawn_at, event_date, budget)')
@@ -259,9 +262,19 @@ async function renderHome() {
   app.innerHTML = `
     <div class="page-hero">
       <span class="hero-tree" aria-hidden="true">🎄</span>
-      <h1>Hola, ${esc(myName())} 👋</h1>
+      <h1>${hasName ? `Hola, ${esc(myName())} 👋` : 'Hola 👋'}</h1>
       <p class="hero-muted">Crea un grupo para tu familia o únete con un código.</p>
     </div>
+
+    ${hasName ? '' : `
+    <section class="card">
+      <h2>¿Cómo te llama tu familia?</h2>
+      <p class="muted small">Así aparecerás en los grupos y en el sorteo.</p>
+      <form id="set-name" class="row" style="grid-template-columns:1fr auto">
+        <input name="name" required maxlength="60" autocomplete="given-name" placeholder="Ej: Mike, Tía Lucy, Abuelo" aria-label="Tu nombre">
+        <button class="btn primary" type="submit">Guardar</button>
+      </form>
+    </section>`}
 
     ${groups.length ? `
     <section class="card">
@@ -305,6 +318,17 @@ async function renderHome() {
   $('#join').onsubmit = (ev) => {
     ev.preventDefault();
     go('#/unirse/' + new FormData(ev.target).get('code').trim().toUpperCase());
+  };
+  const setName = $('#set-name');
+  if (setName) setName.onsubmit = (ev) => {
+    ev.preventDefault();
+    const name = new FormData(ev.target).get('name').replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    busy(ev.submitter, async () => {
+      await saveProfile({ name });
+      toast(`¡Listo, ${name}!`);
+      renderHome();
+    });
   };
   const budget = $('#create input[name="budget"]');
   budget.oninput = () => { budget.value = budget.value.replace(/\D/g, '') ? fmtMoney(budget.value) : ''; };

@@ -115,6 +115,13 @@ input, textarea {
   transition: border-color .15s;
 }
 input:focus, textarea:focus { outline: none; border-color: var(--ink); }
+/* iPhone: el campo de fecha tiene ancho propio y se sale de la tarjeta */
+input[type="date"] {
+  -webkit-appearance: none; appearance: none; display: block;
+  min-width: 0; max-width: 100%; min-height: 48px; text-align: left;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+label, .row > * { min-width: 0; }
 .code-input { text-transform: uppercase; letter-spacing: .2em; font-weight: 600; }
 
 .btn {
@@ -377,6 +384,22 @@ html[data-theme="c"] .chip { box-shadow: var(--shadow); border: 1px solid var(--
 }
 .segmented button.selected { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 
+.switch-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink); cursor: pointer;
+}
+.toggle {
+  -webkit-appearance: none; appearance: none; flex: none; cursor: pointer;
+  width: 50px; height: 30px; border-radius: 999px; padding: 0; border: 0;
+  background: var(--line); position: relative; transition: background .2s;
+}
+.toggle::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s;
+}
+.toggle:checked { background: var(--ok); }
+.toggle:checked::after { transform: translateX(20px); }
+
 /* =========================================================
    Nieve (todas las páginas)
    ========================================================= */
@@ -468,7 +491,8 @@ body.festive #snow span { color: #fff; text-shadow: 0 0 6px rgba(255,255,255,.6)
   .theme-tile .swatch { grid-row: span 2; height: 44px; margin: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  #snow { display: none; }
+/* Animaciones apagadas desde Configuración */
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
+  animation: none !important; transition: none !important;
 }
+html[data-motion="off"] #snow { display: none; }

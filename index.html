@@ -14,9 +14,10 @@
       if (m === 'auto') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.dataset.theme = t;
       document.documentElement.dataset.mode = m;
+      document.documentElement.dataset.motion = localStorage.getItem('motion') === 'off' ? 'off' : 'on';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <header class="top-wrap">
@@ -27,6 +28,6 @@
   </header>
   <main id="app"><p class="loading">Cargando…</p></main>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

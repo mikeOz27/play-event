@@ -99,6 +99,7 @@ const MODES = { light: 'Claro', dark: 'Oscuro', auto: 'Automático' };
 const prefs = {
   theme: THEMES[localStorage.getItem('theme')] ? localStorage.getItem('theme') : 'b',
   mode: MODES[localStorage.getItem('mode')] ? localStorage.getItem('mode') : 'auto',
+  motion: localStorage.getItem('motion') === 'off' ? 'off' : 'on',
 };
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
@@ -106,6 +107,7 @@ function applyTheme() {
   const root = document.documentElement;
   root.dataset.theme = prefs.theme;
   root.dataset.mode = prefs.mode === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : prefs.mode;
+  root.dataset.motion = prefs.motion;
 }
 darkQuery.addEventListener('change', applyTheme);
 
@@ -113,6 +115,7 @@ function setPrefs(next, { sync = true } = {}) {
   Object.assign(prefs, next);
   localStorage.setItem('theme', prefs.theme);
   localStorage.setItem('mode', prefs.mode);
+  localStorage.setItem('motion', prefs.motion);
   applyTheme();
   // Se guarda también en la cuenta para que te siga en otros dispositivos
   if (sync && user) sb.auth.updateUser({ data: { theme: prefs.theme, mode: prefs.mode } }).catch(() => {});
@@ -146,6 +149,7 @@ const LIGHTS = `<div class="lights" aria-hidden="true">${
   Array.from({ length: 11 }, (_, i) => `<i style="animation-delay:${(i % 4) * 0.35}s"></i>`).join('')}</div>`;
 
 function updateHeader() {
+  if (!meBtn) return;
   meBtn.hidden = !user;
   if (user) meBtn.innerHTML = avatar(myName(), myAvatar(), 34);
 }
@@ -620,6 +624,10 @@ function renderSettings() {
             ${id === 'light' ? '☀️' : id === 'dark' ? '🌙' : '🌓'} ${label}</button>`).join('')}
       </div>
       <p class="muted small" style="margin-top:8px">Automático sigue el modo claro u oscuro de tu dispositivo.</p>
+      <label class="switch-row">
+        <span><strong>Animaciones</strong><br><span class="muted small">Nieve, luces y regalos en movimiento</span></span>
+        <input type="checkbox" id="motion" class="toggle" ${prefs.motion === 'on' ? 'checked' : ''}>
+      </label>
     </section>
 
     <section class="card">
@@ -680,6 +688,8 @@ function renderSettings() {
     setPrefs({ mode: b.dataset.modeId });
     renderSettings();
   });
+
+  $('#motion').onchange = (ev) => setPrefs({ motion: ev.target.checked ? 'on' : 'off' }, { sync: false });
 
   $('#pass-form').onsubmit = (ev) => {
     ev.preventDefault();

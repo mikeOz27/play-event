@@ -69,6 +69,7 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 async function route() {
   if (!sb) return renderSetup();
   logoutBtn.hidden = !user;
+  setFestive(!user);
   if (!user) return renderAuth();
 
   const [view, param] = (location.hash.slice(2) || '').split('/');
@@ -80,6 +81,27 @@ async function route() {
     app.innerHTML = `<section class="card center"><p>${esc(errMsg(e))}</p><a class="btn" href="#/">Volver</a></section>`;
   }
 }
+
+/* ---------- escena navideña (solo en el login) ---------- */
+function setFestive(on) {
+  document.body.classList.toggle('festive', on);
+  if (!on || document.getElementById('snow')) return;
+  const snow = document.createElement('div');
+  snow.id = 'snow';
+  snow.setAttribute('aria-hidden', 'true');
+  const flakes = ['❄', '❅', '•', '❆', '•'];
+  snow.innerHTML = Array.from({ length: 40 }, (_, i) => {
+    const size = 8 + Math.random() * 14;
+    return `<span style="left:${Math.random() * 100}%;font-size:${size}px;
+      animation-duration:${7 + Math.random() * 9}s,${3 + Math.random() * 3}s;
+      animation-delay:-${Math.random() * 14}s,-${Math.random() * 3}s;
+      opacity:${0.4 + Math.random() * 0.6}">${flakes[i % flakes.length]}</span>`;
+  }).join('');
+  document.body.prepend(snow);
+}
+
+const LIGHTS = `<div class="lights" aria-hidden="true">${
+  Array.from({ length: 11 }, (_, i) => `<i style="animation-delay:${(i % 4) * 0.35}s"></i>`).join('')}</div>`;
 
 /* ---------- vistas ---------- */
 function renderSetup() {
@@ -95,11 +117,17 @@ function renderAuth(mode = 'login') {
   const signup = mode === 'signup';
   const joining = location.hash.startsWith('#/unirse/');
   app.innerHTML = `
-    <section class="card">
-      <h1>${signup ? 'Crear cuenta' : 'Entrar'}</h1>
-      <p class="muted">${joining
-        ? 'Te invitaron a un sorteo. Entra o crea tu cuenta para unirte.'
-        : 'Sorteo de amigo navideño para la familia.'}</p>
+    <div class="hero">
+      <div class="gift" aria-hidden="true">🎁</div>
+      <p class="hero-title">Amigo Navideño</p>
+      <p class="hero-sub">${joining
+        ? 'Te invitaron a un sorteo 🎄 Entra o crea tu cuenta para unirte.'
+        : 'Sorteo de regalos para la familia ✨'}</p>
+    </div>
+    <section class="card auth-card">
+      ${LIGHTS}
+      <h1>${signup ? 'Crear cuenta' : '¡Hola de nuevo!'}</h1>
+      <p class="muted">${signup ? 'Solo toma un minuto.' : 'Entra para ver tu sorteo.'}</p>
       <form id="f">
         ${signup ? '<label>Tu nombre<input name="name" required maxlength="60" autocomplete="name" placeholder="Como te conoce la familia"></label>' : ''}
         <label>Correo<input name="email" type="email" required autocomplete="email"></label>

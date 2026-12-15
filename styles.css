@@ -166,3 +166,100 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
   .row { grid-template-columns: 1fr; }
   h1 { font-size: 1.4rem; }
 }
+
+/* =========================================================
+   Login navideño (body.festive)
+   ========================================================= */
+body.festive {
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #2f8a64 0%, transparent 60%),
+    linear-gradient(180deg, #123f30 0%, #0b2a20 100%);
+  background-attachment: fixed;
+}
+body.festive .brand { color: #fff; }
+body.festive .top { position: relative; z-index: 2; }
+body.festive main { position: relative; z-index: 2; }
+
+/* Nieve */
+#snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+body:not(.festive) #snow { display: none; }
+#snow span {
+  position: absolute; top: -30px; color: #fff; line-height: 1;
+  animation-name: snow-fall, snow-sway;
+  animation-timing-function: linear, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+  animation-direction: normal, alternate;
+  text-shadow: 0 0 6px rgba(255,255,255,.6);
+}
+@keyframes snow-fall { to { transform: translateY(110vh); } }
+@keyframes snow-sway { from { margin-left: -18px; } to { margin-left: 18px; } }
+
+/* Encabezado con regalo */
+.hero { text-align: center; color: #fff; margin: 8px 0 18px; }
+.gift {
+  font-size: 64px; line-height: 1; display: inline-block;
+  animation: gift-bounce 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 10px 16px rgba(0,0,0,.35));
+  transform-origin: 50% 100%;
+}
+@keyframes gift-bounce {
+  0%, 60%, 100% { transform: translateY(0) rotate(0); }
+  10% { transform: translateY(-14px) rotate(-8deg); }
+  20% { transform: translateY(0) rotate(6deg); }
+  30% { transform: translateY(-6px) rotate(-4deg); }
+  40% { transform: translateY(0) rotate(0); }
+}
+.hero-title {
+  font-size: 2rem; font-weight: 750; letter-spacing: -.02em; margin: 10px 0 2px;
+  background: linear-gradient(90deg, #fff 0%, #ffe9a8 50%, #fff 100%);
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shine 4s linear infinite;
+}
+@keyframes shine { to { background-position: -200% center; } }
+.hero-sub { color: rgba(255,255,255,.8); margin: 0; }
+
+/* Tarjeta con luces */
+.auth-card {
+  position: relative; padding-top: 34px; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0,0,0,.35); border: 0;
+  animation: card-in .6s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes card-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+.lights {
+  position: absolute; top: 0; left: 0; right: 0; height: 26px;
+  display: flex; justify-content: space-around; align-items: flex-start; padding: 0 10px;
+}
+.lights::before {
+  content: ""; position: absolute; left: -5%; right: -5%; top: -14px; height: 26px;
+  border-bottom: 2px solid #3b4a42; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+}
+.lights i {
+  position: relative; top: 8px; width: 10px; height: 14px; border-radius: 50% 50% 45% 45%;
+  animation: twinkle 1.4s ease-in-out infinite;
+}
+.lights i::before {
+  content: ""; position: absolute; top: -4px; left: 2px; width: 6px; height: 5px;
+  background: #3b4a42; border-radius: 2px;
+}
+.lights i:nth-child(4n+1) { background: #e23b3b; color: #e23b3b; }
+.lights i:nth-child(4n+2) { background: #f4c542; color: #f4c542; }
+.lights i:nth-child(4n+3) { background: #2fbf71; color: #2fbf71; }
+.lights i:nth-child(4n+4) { background: #4aa3ff; color: #4aa3ff; }
+@keyframes twinkle {
+  0%, 100% { opacity: 1; box-shadow: 0 0 10px 2px currentColor; }
+  50% { opacity: .35; box-shadow: none; }
+}
+
+/* Botón principal con brillo */
+body.festive .btn.primary { position: relative; overflow: hidden; }
+body.festive .btn.primary::after {
+  content: ""; position: absolute; top: 0; left: -60%; width: 40%; height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent);
+  transform: skewX(-20deg); animation: sweep 3.5s ease-in-out infinite;
+}
+@keyframes sweep { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #snow { display: none; }
+  .gift, .hero-title, .lights i, .auth-card, body.festive .btn.primary::after { animation: none; }
+}

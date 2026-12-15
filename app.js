@@ -2,11 +2,14 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 const app = document.getElementById('app');
-const logoutBtn = document.getElementById('logout');
+const meBtn = document.getElementById('me');
 
 const configured = SUPABASE_URL && !SUPABASE_URL.includes('TU-PROYECTO');
 const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 let user = null;
+
+const MIN_PLAYERS = 6;               // mínimo de personas para sortear (igual que en draw_group)
+const AVATAR_BUCKET = 'amigo-avatars';
 
 /* ---------- utilidades ---------- */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -31,9 +34,10 @@ function errMsg(e) {
   };
   if (map[m]) return map[m];
   if (m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('Load failed'))
-    return 'No se pudo conectar con Supabase. Revisa la URL en config.js, que el proyecto no esté pausado y tu conexión.';
+    return 'No se pudo conectar con Supabase. Revisa tu conexión e intenta de nuevo.';
   if (m.includes('Invalid API key')) return 'La clave de config.js no es válida (usa la anon/publishable)';
   if (m.includes('at least 6')) return 'La contraseña debe tener al menos 6 caracteres';
+  if (m.includes('should be different')) return 'La nueva contraseña debe ser distinta a la actual';
   if (m.includes('rate limit')) return 'Demasiados intentos, espera un momento';
   return m;
 }
@@ -45,27 +49,30 @@ async function busy(btn, fn) {
   finally { if (btn) btn.disabled = false; }
 }
 
-const TRASH = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
-
-const EYE = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
-const EYE_OFF = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
+const svg = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor"
+  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const TRASH = svg('<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>');
+const EYE = svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 20);
+const EYE_OFF = svg('<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', 20);
+const CAMERA = svg('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>');
 
 // La lista de deseos se guarda como texto, un deseo por línea.
 const parseWishes = (text) => String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
 const wishListHtml = (items) => `<ul class="wish-list">${items.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`;
 
 const myName = () => user?.user_metadata?.name || user?.email?.split('@')[0] || 'Yo';
+const myAvatar = () => user?.user_metadata?.avatar_url || '';
 const joinLink = (code) => `${location.origin}${location.pathname}#/unirse/${code}`;
 const fmtDate = (d) => d
   ? new Date(d + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
   : '';
+const fmtShortDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'short' });
+const daysUntil = (d) => {
+  if (!d) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(d + 'T00:00:00') - today) / 86400000);
+};
 // "50000" o "$ 50,000" -> "$50.000". Si no hay números, deja el texto igual.
-const MIN_PLAYERS = 6; // mínimo de personas para sortear (igual que en draw_group)
-
 const fmtMoney = (v) => {
   const digits = String(v ?? '').replace(/\D/g, '');
   if (!digits) return String(v ?? '').trim();
@@ -73,43 +80,93 @@ const fmtMoney = (v) => {
 };
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
-/* ---------- router ---------- */
-async function route() {
-  if (!sb) return renderSetup();
-  logoutBtn.hidden = !user;
-  setFestive(!user);
-  if (!user) return renderAuth();
+// Foto o iniciales
+function avatar(name, url, size = 36) {
+  const initials = String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px`;
+  return url
+    ? `<img class="avatar" src="${esc(url)}" alt="" style="${style}" loading="lazy">`
+    : `<span class="avatar initials" style="${style}" aria-hidden="true">${esc(initials)}</span>`;
+}
 
-  const [view, param] = (location.hash.slice(2) || '').split('/');
-  try {
-    if (view === 'unirse' && param) return await joinByCode(param.toUpperCase());
-    if (view === 'g' && param) return await renderGroup(param.toUpperCase());
-    return await renderHome();
-  } catch (e) {
-    app.innerHTML = `<section class="card center"><p>${esc(errMsg(e))}</p><a class="btn" href="#/">Volver</a></section>`;
+/* ---------- temas ---------- */
+const THEMES = {
+  b: { name: 'Noche de pino', desc: 'Verde, nieve y dorado' },
+  a: { name: 'Nieve suave', desc: 'Claro con luces de colores' },
+  c: { name: 'Bastón de caramelo', desc: 'Rojo cálido y festivo' },
+};
+const MODES = { light: 'Claro', dark: 'Oscuro', auto: 'Automático' };
+const prefs = {
+  theme: THEMES[localStorage.getItem('theme')] ? localStorage.getItem('theme') : 'b',
+  mode: MODES[localStorage.getItem('mode')] ? localStorage.getItem('mode') : 'auto',
+};
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+
+function applyTheme() {
+  const root = document.documentElement;
+  root.dataset.theme = prefs.theme;
+  root.dataset.mode = prefs.mode === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : prefs.mode;
+}
+darkQuery.addEventListener('change', applyTheme);
+
+function setPrefs(next, { sync = true } = {}) {
+  Object.assign(prefs, next);
+  localStorage.setItem('theme', prefs.theme);
+  localStorage.setItem('mode', prefs.mode);
+  applyTheme();
+  // Se guarda también en la cuenta para que te siga en otros dispositivos
+  if (sync && user) sb.auth.updateUser({ data: { theme: prefs.theme, mode: prefs.mode } }).catch(() => {});
+}
+
+function loadPrefsFromAccount() {
+  const md = user?.user_metadata || {};
+  if (THEMES[md.theme] || MODES[md.mode]) {
+    setPrefs({ theme: THEMES[md.theme] ? md.theme : prefs.theme, mode: MODES[md.mode] ? md.mode : prefs.mode }, { sync: false });
   }
 }
 
-/* ---------- escena navideña (solo en el login) ---------- */
-function setFestive(on) {
-  document.body.classList.toggle('festive', on);
-  if (!on || document.getElementById('snow')) return;
+/* ---------- escena: nieve en todas las páginas ---------- */
+function ensureSnow() {
+  if (document.getElementById('snow')) return;
   const snow = document.createElement('div');
   snow.id = 'snow';
   snow.setAttribute('aria-hidden', 'true');
   const flakes = ['❄', '❅', '•', '❆', '•'];
-  snow.innerHTML = Array.from({ length: 40 }, (_, i) => {
+  snow.innerHTML = Array.from({ length: 36 }, (_, i) => {
     const size = 8 + Math.random() * 14;
     return `<span style="left:${Math.random() * 100}%;font-size:${size}px;
-      animation-duration:${7 + Math.random() * 9}s,${3 + Math.random() * 3}s;
-      animation-delay:-${Math.random() * 14}s,-${Math.random() * 3}s;
-      opacity:${0.4 + Math.random() * 0.6}">${flakes[i % flakes.length]}</span>`;
+      animation-duration:${8 + Math.random() * 10}s,${3 + Math.random() * 3}s;
+      animation-delay:-${Math.random() * 16}s,-${Math.random() * 3}s;
+      opacity:${0.35 + Math.random() * 0.6}">${flakes[i % flakes.length]}</span>`;
   }).join('');
   document.body.prepend(snow);
 }
 
 const LIGHTS = `<div class="lights" aria-hidden="true">${
   Array.from({ length: 11 }, (_, i) => `<i style="animation-delay:${(i % 4) * 0.35}s"></i>`).join('')}</div>`;
+
+function updateHeader() {
+  meBtn.hidden = !user;
+  if (user) meBtn.innerHTML = avatar(myName(), myAvatar(), 34);
+}
+
+/* ---------- router ---------- */
+async function route() {
+  if (!sb) return renderSetup();
+  document.body.classList.toggle('festive', !user);
+  updateHeader();
+  if (!user) return renderAuth();
+
+  const [view, param] = (location.hash.slice(2) || '').split('/');
+  try {
+    if (view === 'unirse' && param) return await joinByCode(param.toUpperCase());
+    if (view === 'g' && param) return await renderGroup(param.toUpperCase());
+    if (view === 'ajustes') return renderSettings();
+    return await renderHome();
+  } catch (e) {
+    app.innerHTML = `<section class="card center"><p>${esc(errMsg(e))}</p><a class="btn" href="#/">Volver</a></section>`;
+  }
+}
 
 /* ---------- vistas ---------- */
 function renderSetup() {
@@ -119,6 +176,25 @@ function renderSetup() {
       <p class="muted">Edita <code>config.js</code> con la URL y la clave pública de tu proyecto de Supabase.
       Revisa el README para los pasos.</p>
     </section>`;
+}
+
+function passwordField(name, autocomplete) {
+  return `<span class="pass-field">
+    <input name="${name}" type="password" required minlength="6" autocomplete="${autocomplete}">
+    <button type="button" class="pass-toggle" aria-label="Ver contraseña" title="Ver contraseña">${EYE}</button>
+  </span>`;
+}
+function wirePasswordToggles() {
+  app.querySelectorAll('.pass-toggle').forEach((btn) => btn.onclick = () => {
+    const input = btn.previousElementSibling;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.innerHTML = show ? EYE_OFF : EYE;
+    const label = show ? 'Ocultar contraseña' : 'Ver contraseña';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    input.focus();
+  });
 }
 
 function renderAuth(mode = 'login') {
@@ -139,12 +215,7 @@ function renderAuth(mode = 'login') {
       <form id="f">
         ${signup ? '<label>Tu nombre<input name="name" required maxlength="60" autocomplete="name" placeholder="Como te conoce la familia"></label>' : ''}
         <label>Correo<input name="email" type="email" required autocomplete="email"></label>
-        <label>Contraseña
-          <span class="pass-field">
-            <input name="password" type="password" required minlength="6"
-              autocomplete="${signup ? 'new-password' : 'current-password'}">
-            <button type="button" class="pass-toggle" id="eye" aria-label="Ver contraseña" title="Ver contraseña">${EYE}</button>
-          </span></label>
+        <label>Contraseña ${passwordField('password', signup ? 'new-password' : 'current-password')}</label>
         <button class="btn primary block" type="submit">${signup ? 'Crear cuenta' : 'Entrar'}</button>
       </form>
       <p class="switch">${signup ? '¿Ya tienes cuenta?' : '¿Primera vez?'}
@@ -152,16 +223,7 @@ function renderAuth(mode = 'login') {
     </section>`;
 
   $('#sw').onclick = () => renderAuth(signup ? 'login' : 'signup');
-  $('#eye').onclick = () => {
-    const input = $('input[name="password"]');
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    $('#eye').innerHTML = show ? EYE_OFF : EYE;
-    const label = show ? 'Ocultar contraseña' : 'Ver contraseña';
-    $('#eye').setAttribute('aria-label', label);
-    $('#eye').title = label;
-    input.focus();
-  };
+  wirePasswordToggles();
   $('#f').onsubmit = (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));
@@ -169,7 +231,7 @@ function renderAuth(mode = 'login') {
       if (signup) {
         const { data, error } = await sb.auth.signUp({
           email: f.email.trim(), password: f.password,
-          options: { data: { name: f.name.trim() } },
+          options: { data: { name: f.name.trim(), theme: prefs.theme, mode: prefs.mode } },
         });
         if (error) throw error;
         if (!data.session) toast('Revisa tu correo para confirmar la cuenta');
@@ -184,26 +246,35 @@ function renderAuth(mode = 'login') {
 async function renderHome() {
   app.innerHTML = '<p class="loading">Cargando…</p>';
   const { data, error } = await sb.from('members')
-    .select('joined_at, group:groups(name, code, drawn_at, event_date)')
+    .select('joined_at, group:groups(name, code, drawn_at, event_date, budget)')
     .eq('user_id', user.id)
     .order('joined_at', { ascending: false });
   if (error) throw error;
   const groups = (data || []).map((r) => r.group).filter(Boolean);
 
   app.innerHTML = `
-    <h1>Hola, ${esc(myName())} 👋</h1>
-    <p class="muted">Crea un grupo para tu familia o únete con un código.</p>
+    <div class="page-hero">
+      <span class="hero-tree" aria-hidden="true">🎄</span>
+      <h1>Hola, ${esc(myName())} 👋</h1>
+      <p class="hero-muted">Crea un grupo para tu familia o únete con un código.</p>
+    </div>
 
     ${groups.length ? `
     <section class="card">
       <h2>Mis grupos</h2>
       <ul class="list">
-        ${groups.map((g) => `
+        ${groups.map((g) => {
+          const d = daysUntil(g.event_date);
+          const sub = [g.event_date && fmtDate(g.event_date), g.budget && fmtMoney(g.budget)].filter(Boolean).join(' · ');
+          return `
           <li><a class="group-link" href="#/g/${esc(g.code)}">
-            <span><strong>${esc(g.name)}</strong>
-              ${g.event_date ? `<br><span class="muted small">${esc(fmtDate(g.event_date))}</span>` : ''}</span>
-            <span class="badge ${g.drawn_at ? 'ok' : ''}">${g.drawn_at ? 'Sorteado' : 'Esperando'}</span>
-          </a></li>`).join('')}
+            <span class="group-icon" aria-hidden="true">${g.drawn_at ? '🎁' : '🎄'}</span>
+            <span class="grow"><strong>${esc(g.name)}</strong>
+              ${sub ? `<br><span class="muted small">${esc(sub)}</span>` : ''}</span>
+            <span class="badge ${g.drawn_at ? 'ok' : ''}">${g.drawn_at ? 'Sorteado'
+              : d != null && d >= 0 ? (d === 0 ? '¡Hoy!' : `${d} días`) : 'Esperando'}</span>
+          </a></li>`;
+        }).join('')}
       </ul>
     </section>` : ''}
 
@@ -272,7 +343,7 @@ async function renderGroup(code) {
   }
 
   const { data: members, error: e2 } = await sb.from('members')
-    .select('user_id, name, wishlist').eq('group_id', g.id).order('joined_at');
+    .select('user_id, name, wishlist, avatar_url').eq('group_id', g.id).order('joined_at');
   if (e2) throw e2;
 
   let match = null;
@@ -284,23 +355,47 @@ async function renderGroup(code) {
 
   const isOwner = g.owner_id === user.id;
   const me = members.find((m) => m.user_id === user.id);
-  const meta = [g.budget && `Presupuesto: ${fmtMoney(g.budget)}`, g.event_date && fmtDate(g.event_date)].filter(Boolean);
   const link = joinLink(g.code);
   const waText = encodeURIComponent(`🎁 Únete a nuestro amigo navideño "${g.name}": ${link}`);
+  const days = daysUntil(g.event_date);
+  const missing = Math.max(0, MIN_PLAYERS - members.length);
+
+  const chips = [
+    g.budget && `<div class="chip"><b>${esc(fmtMoney(g.budget))}</b>presupuesto</div>`,
+    g.event_date && (days != null && days > 0
+      ? `<div class="chip"><b>${days} ${days === 1 ? 'día' : 'días'}</b>para el ${esc(fmtShortDate(g.event_date))}</div>`
+      : `<div class="chip"><b>${days === 0 ? '¡Hoy!' : esc(fmtShortDate(g.event_date))}</b>intercambio</div>`),
+    `<div class="chip"><b>${members.length}</b>${members.length === 1 ? 'persona' : 'personas'}</div>`,
+  ].filter(Boolean);
 
   app.innerHTML = `
-    <a href="#/" class="link small">← Mis grupos</a>
-    <h1 style="margin-top:12px">${esc(g.name)}</h1>
-    ${meta.length ? `<p class="muted">${meta.map(esc).join(' · ')}</p>` : ''}
+    <a href="#/" class="link small back">← Mis grupos</a>
+    <div class="page-hero group-hero">
+      <span class="hero-tree" aria-hidden="true">🎄</span>
+      <h1>${esc(g.name)}</h1>
+      ${g.event_date ? `<p class="hero-muted">Intercambio el ${esc(fmtDate(g.event_date))}</p>` : ''}
+      ${days != null && days > 0 ? `<div class="countdown"><b>${days}</b>${days === 1 ? 'día' : 'días'} para el intercambio</div>` : ''}
+    </div>
+    <div class="chips" style="grid-template-columns:repeat(${chips.length},1fr)">${chips.join('')}</div>
 
     ${g.drawn_at ? `
       <section class="card">
         ${match ? `
           <button class="reveal" id="reveal" aria-label="Revelar a tu amigo navideño">
-            <span class="face front"><span class="big">🎁</span><span>Toca para descubrir a tu amigo navideño</span></span>
-            <span class="face back"><span class="muted small">Te tocó regalarle a</span>
+            <span class="face front">
+              <span class="art" aria-hidden="true">
+                <span class="art-a"><span class="box"><span class="lid"></span><span class="bow">🎀</span></span></span>
+                <span class="art-b">🎁</span>
+                <span class="art-c"><span class="ornament"></span></span>
+              </span>
+              <span class="small muted">Toca para descubrir a tu amigo navideño</span>
+            </span>
+            <span class="face back">
+              ${avatar(match.name, match.avatar_url, 56)}
+              <span class="muted small">Te tocó regalarle a</span>
               <span class="name">${esc(match.name)}</span>
-              <span class="muted small">🤫 Es un secreto</span></span>
+              <span class="muted small">🤫 Es un secreto</span>
+            </span>
           </button>
           <div id="their-wishes" hidden style="margin-top:16px">
             <h2>Su lista de deseos</h2>
@@ -320,9 +415,9 @@ async function renderGroup(code) {
           </div>
         </div>
         <p class="muted small">Cada persona crea su cuenta con su correo y queda en el grupo.
-          ${isOwner ? 'Cuando estén todos, haz el sorteo.' : 'El organizador hará el sorteo cuando estén todos.'}</p>
-        ${isOwner ? `<button class="btn primary block" id="draw" ${members.length < MIN_PLAYERS ? 'disabled' : ''}>
-          ${members.length < MIN_PLAYERS ? (MIN_PLAYERS - members.length === 1 ? 'Falta 1 persona para sortear' : `Faltan ${MIN_PLAYERS - members.length} personas para sortear`) : 'Hacer el sorteo 🎲'}</button>` : ''}
+          ${isOwner ? `Cuando estén todos (mínimo ${MIN_PLAYERS}), haz el sorteo.` : 'El organizador hará el sorteo cuando estén todos.'}</p>
+        ${isOwner ? `<button class="btn primary block" id="draw" ${missing ? 'disabled' : ''}>
+          ${missing ? (missing === 1 ? 'Falta 1 persona para sortear' : `Faltan ${missing} personas para sortear`) : 'Hacer el sorteo 🎲'}</button>` : ''}
       </section>`}
 
     <section class="card">
@@ -330,9 +425,10 @@ async function renderGroup(code) {
       <div>
         ${members.map((m) => `
           <div class="person">
-            <span>${esc(m.name)}
-              ${m.user_id === user.id ? '<span class="muted small">(tú)</span>' : ''}
-              ${m.user_id === g.owner_id ? '<span class="badge">organiza</span>' : ''}</span>
+            <span class="person-info">${avatar(m.name, m.avatar_url, 34)}
+              <span>${esc(m.name)}
+                ${m.user_id === user.id ? '<span class="muted small">(tú)</span>' : ''}
+                ${m.user_id === g.owner_id ? '<span class="badge">organiza</span>' : ''}</span></span>
             ${isOwner && !g.drawn_at && m.user_id !== user.id
               ? `<button class="icon-btn" data-remove="${esc(m.user_id)}" title="Quitar a ${esc(m.name)}" aria-label="Quitar a ${esc(m.name)}">${TRASH}</button>` : ''}
           </div>`).join('')}
@@ -448,17 +544,176 @@ async function renderGroup(code) {
   };
 }
 
+/* ---------- configuración ---------- */
+
+// Recorta al centro y reduce la foto a 256×256 JPEG (pesa ~20 KB)
+async function squareJpeg(file, size = 256) {
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    i.src = URL.createObjectURL(file);
+  });
+  const side = Math.min(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  canvas.getContext('2d').drawImage(img,
+    (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+  URL.revokeObjectURL(img.src);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+}
+
+async function saveProfile(changes) {
+  const { data, error } = await sb.auth.updateUser({ data: changes });
+  if (error) throw error;
+  user = data.user;
+  // Copia nombre/foto a todos tus grupos
+  const memberChanges = {};
+  if ('name' in changes) memberChanges.name = changes.name;
+  if ('avatar_url' in changes) memberChanges.avatar_url = changes.avatar_url;
+  if (Object.keys(memberChanges).length) {
+    const { error: e2 } = await sb.from('members').update(memberChanges).eq('user_id', user.id);
+    if (e2) throw e2;
+  }
+  updateHeader();
+}
+
+function renderSettings() {
+  const url = myAvatar();
+  app.innerHTML = `
+    <a href="#/" class="link small back">← Mis grupos</a>
+    <div class="page-hero"><h1>Configuración</h1></div>
+
+    <section class="card">
+      <h2>Perfil</h2>
+      <div class="profile">
+        <div class="profile-photo">
+          ${avatar(myName(), url, 84)}
+          <label class="photo-btn" title="Cambiar foto" aria-label="Cambiar foto">${CAMERA}
+            <input type="file" id="photo" accept="image/*" hidden></label>
+        </div>
+        <div class="grow">
+          <strong>${esc(myName())}</strong>
+          <div class="muted small">${esc(user.email)}</div>
+          ${url ? '<button class="link small" id="rm-photo">Quitar foto</button>' : '<span class="muted small">Toca la cámara para poner tu foto</span>'}
+        </div>
+      </div>
+      <form id="name-form" class="row" style="grid-template-columns:1fr auto;margin-top:16px">
+        <label>Tu nombre<input name="name" required maxlength="60" value="${esc(myName())}" autocomplete="name"></label>
+        <button class="btn dark" type="submit" style="align-self:end">Guardar</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Tema</h2>
+      <div class="theme-grid">
+        ${Object.entries(THEMES).map(([id, t]) => `
+          <button class="theme-tile ${prefs.theme === id ? 'selected' : ''}" data-theme-id="${id}" aria-pressed="${prefs.theme === id}">
+            <span class="swatch swatch-${id}" aria-hidden="true"><i></i><i></i><i></i></span>
+            <strong>${t.name}</strong><span class="muted small">${t.desc}</span>
+          </button>`).join('')}
+      </div>
+      <h2 style="margin-top:20px">Apariencia</h2>
+      <div class="segmented" role="group" aria-label="Apariencia">
+        ${Object.entries(MODES).map(([id, label]) => `
+          <button data-mode-id="${id}" class="${prefs.mode === id ? 'selected' : ''}" aria-pressed="${prefs.mode === id}">
+            ${id === 'light' ? '☀️' : id === 'dark' ? '🌙' : '🌓'} ${label}</button>`).join('')}
+      </div>
+      <p class="muted small" style="margin-top:8px">Automático sigue el modo claro u oscuro de tu dispositivo.</p>
+    </section>
+
+    <section class="card">
+      <h2>Contraseña</h2>
+      <form id="pass-form" class="row" style="grid-template-columns:1fr auto">
+        <label>Nueva contraseña ${passwordField('password', 'new-password')}</label>
+        <button class="btn dark" type="submit" style="align-self:end">Cambiar</button>
+      </form>
+    </section>
+
+    <section class="center">
+      <button class="btn danger" id="logout">Cerrar sesión</button>
+    </section>`;
+
+  wirePasswordToggles();
+
+  $('#photo').onchange = (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    busy(null, async () => {
+      toast('Subiendo foto…');
+      const blob = await squareJpeg(file);
+      const path = `${user.id}/avatar.jpg`;
+      const { error } = await sb.storage.from(AVATAR_BUCKET)
+        .upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+      if (error) throw error;
+      const { data } = sb.storage.from(AVATAR_BUCKET).getPublicUrl(path);
+      await saveProfile({ avatar_url: `${data.publicUrl}?v=${Date.now()}` });
+      toast('Foto actualizada');
+      renderSettings();
+    });
+  };
+
+  const rm = $('#rm-photo');
+  if (rm) rm.onclick = () => busy(rm, async () => {
+    await sb.storage.from(AVATAR_BUCKET).remove([`${user.id}/avatar.jpg`]);
+    await saveProfile({ avatar_url: null });
+    toast('Foto quitada');
+    renderSettings();
+  });
+
+  $('#name-form').onsubmit = (ev) => {
+    ev.preventDefault();
+    const name = new FormData(ev.target).get('name').replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    busy(ev.submitter, async () => {
+      await saveProfile({ name });
+      toast('Nombre actualizado en todos tus grupos');
+      renderSettings();
+    });
+  };
+
+  app.querySelectorAll('[data-theme-id]').forEach((b) => b.onclick = () => {
+    setPrefs({ theme: b.dataset.themeId });
+    renderSettings();
+  });
+  app.querySelectorAll('[data-mode-id]').forEach((b) => b.onclick = () => {
+    setPrefs({ mode: b.dataset.modeId });
+    renderSettings();
+  });
+
+  $('#pass-form').onsubmit = (ev) => {
+    ev.preventDefault();
+    const password = new FormData(ev.target).get('password');
+    busy(ev.submitter, async () => {
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) throw error;
+      ev.target.reset();
+      toast('Contraseña cambiada');
+    });
+  };
+
+  $('#logout').onclick = async () => {
+    await sb.auth.signOut();
+    location.hash = '#/';
+  };
+}
+
 /* ---------- arranque ---------- */
-logoutBtn.onclick = async () => { await sb.auth.signOut(); location.hash = '#/'; };
+applyTheme();
+ensureSnow();
 window.addEventListener('hashchange', route);
 
 if (sb) {
   const { data } = await sb.auth.getSession();
   user = data.session?.user ?? null;
-  sb.auth.onAuthStateChange((_event, session) => {
+  loadPrefsFromAccount();
+  sb.auth.onAuthStateChange((event, session) => {
     const changed = (session?.user?.id ?? null) !== (user?.id ?? null);
     user = session?.user ?? null;
-    if (changed) setTimeout(route, 0); // fuera del callback para no bloquear el cliente de auth
+    if (changed) {
+      if (event === 'SIGNED_IN') loadPrefsFromAccount();
+      setTimeout(route, 0); // fuera del callback para no bloquear el cliente de auth
+    }
   });
 }
 route();

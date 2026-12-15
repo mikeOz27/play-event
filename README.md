@@ -15,7 +15,7 @@ El sorteo se hace **en la base de datos**, no en el navegador: nadie (ni el orga
 ## 1. Supabase (gratis)
 
 1. Crea una cuenta en <https://supabase.com> y un **New project** (plan Free).
-2. Ve a **SQL Editor → New query**, pega todo `supabase/schema.sql` y pulsa **Run**.
+2. Ve a **SQL Editor → New query**, pega todo `supabase/schema.sql` y pulsa **Run**. Luego haz lo mismo con `supabase/02_perfil_fotos.sql` (fotos de perfil).
 3. Ve a **Authentication → Sign In / Providers → Email** y **desactiva "Confirm email"**.
    (El correo gratuito de Supabase tiene límites muy bajos; sin confirmación tu familia entra al instante.)
 4. Ve a **Project Settings → API** (o **API Keys**) y copia:

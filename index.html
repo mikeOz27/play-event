@@ -6,12 +6,24 @@
   <title>Amigo Navideño</title>
   <meta name="description" content="Sorteo de amigo navideño para la familia">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+  <script>
+    // Aplica el tema guardado antes de pintar (evita un parpadeo de colores)
+    (function () {
+      var t = localStorage.getItem('theme') || 'b';
+      var m = localStorage.getItem('mode') || 'auto';
+      if (m === 'auto') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+      document.documentElement.dataset.mode = m;
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top">
-    <a href="#/" class="brand"><span aria-hidden="true">🎁</span> Amigo Navideño</a>
-    <button id="logout" class="link" hidden>Salir</button>
+  <header class="top-wrap">
+    <div class="top">
+      <a href="#/" class="brand"><span aria-hidden="true">🎁</span> Amigo Navideño</a>
+      <a href="#/ajustes" id="me" class="me-btn" hidden aria-label="Configuración" title="Configuración"></a>
+    </div>
   </header>
   <main id="app"><p class="loading">Cargando…</p></main>
   <div id="toast" role="status" aria-live="polite"></div>

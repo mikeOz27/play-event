@@ -63,6 +63,14 @@ const joinLink = (code) => `${location.origin}${location.pathname}#/unirse/${cod
 const fmtDate = (d) => d
   ? new Date(d + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
   : '';
+// "50000" o "$ 50,000" -> "$50.000". Si no hay números, deja el texto igual.
+const MIN_PLAYERS = 6; // mínimo de personas para sortear (igual que en draw_group)
+
+const fmtMoney = (v) => {
+  const digits = String(v ?? '').replace(/\D/g, '');
+  if (!digits) return String(v ?? '').trim();
+  return '$' + Number(digits.slice(0, 12)).toLocaleString('es-CO');
+};
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
 /* ---------- router ---------- */
@@ -212,7 +220,7 @@ async function renderHome() {
       <form id="create">
         <label>Nombre del grupo<input name="name" required maxlength="80" placeholder="Navidad familia 2026"></label>
         <div class="row">
-          <label>Presupuesto (opcional)<input name="budget" maxlength="40" placeholder="$20"></label>
+          <label>Presupuesto (opcional)<input name="budget" inputmode="numeric" maxlength="16" placeholder="$50.000"></label>
           <label>Fecha del intercambio<input name="date" type="date"></label>
         </div>
         <button class="btn primary block" type="submit">Crear grupo</button>
@@ -223,12 +231,15 @@ async function renderHome() {
     ev.preventDefault();
     go('#/unirse/' + new FormData(ev.target).get('code').trim().toUpperCase());
   };
+  const budget = $('#create input[name="budget"]');
+  budget.oninput = () => { budget.value = budget.value.replace(/\D/g, '') ? fmtMoney(budget.value) : ''; };
+
   $('#create').onsubmit = (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));
     busy(ev.submitter, async () => {
       const { data: code, error } = await sb.rpc('create_group', {
-        p_name: f.name, p_my_name: myName(), p_budget: f.budget || null, p_date: f.date || null,
+        p_name: f.name, p_my_name: myName(), p_budget: fmtMoney(f.budget) || null, p_date: f.date || null,
       });
       if (error) throw error;
       toast('Grupo creado. ¡Comparte el enlace!');
@@ -273,7 +284,7 @@ async function renderGroup(code) {
 
   const isOwner = g.owner_id === user.id;
   const me = members.find((m) => m.user_id === user.id);
-  const meta = [g.budget && `Presupuesto: ${g.budget}`, g.event_date && fmtDate(g.event_date)].filter(Boolean);
+  const meta = [g.budget && `Presupuesto: ${fmtMoney(g.budget)}`, g.event_date && fmtDate(g.event_date)].filter(Boolean);
   const link = joinLink(g.code);
   const waText = encodeURIComponent(`🎁 Únete a nuestro amigo navideño "${g.name}": ${link}`);
 
@@ -310,8 +321,8 @@ async function renderGroup(code) {
         </div>
         <p class="muted small">Cada persona crea su cuenta con su correo y queda en el grupo.
           ${isOwner ? 'Cuando estén todos, haz el sorteo.' : 'El organizador hará el sorteo cuando estén todos.'}</p>
-        ${isOwner ? `<button class="btn primary block" id="draw" ${members.length < 3 ? 'disabled' : ''}>
-          ${members.length < 3 ? (3 - members.length === 1 ? 'Falta 1 persona para sortear' : `Faltan ${3 - members.length} personas para sortear`) : 'Hacer el sorteo 🎲'}</button>` : ''}
+        ${isOwner ? `<button class="btn primary block" id="draw" ${members.length < MIN_PLAYERS ? 'disabled' : ''}>
+          ${members.length < MIN_PLAYERS ? (MIN_PLAYERS - members.length === 1 ? 'Falta 1 persona para sortear' : `Faltan ${MIN_PLAYERS - members.length} personas para sortear`) : 'Hacer el sorteo 🎲'}</button>` : ''}
       </section>`}
 
     <section class="card">

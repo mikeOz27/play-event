@@ -124,7 +124,7 @@ begin
   end if;
   select array_agg(user_id order by random()) into ids from members where group_id = p_group;
   n := coalesce(array_length(ids, 1), 0);
-  if n < 3 then raise exception 'Se necesitan al menos 3 participantes'; end if;
+  if n < 6 then raise exception 'Se necesitan al menos 6 participantes'; end if;
   delete from assignments where group_id = p_group;
   insert into assignments (group_id, giver_id, receiver_id)
     select p_group, ids[i], ids[(i % n) + 1] from generate_series(1, n) as i;

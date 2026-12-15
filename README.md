@@ -5,7 +5,7 @@ Sorteo de amigo secreto para la familia. Página estática (GitHub Pages) + base
 **Cómo funciona**
 1. El organizador crea una cuenta, crea un grupo y comparte el enlace (o el código de 6 letras) por WhatsApp.
 2. Cada familiar abre el enlace, crea su cuenta con su correo y contraseña, y queda dentro del grupo.
-3. Cuando están todos (mínimo 3), el organizador pulsa **Hacer el sorteo**.
+3. Cuando están todos (mínimo 6), el organizador pulsa **Hacer el sorteo**.
 4. Cada quien entra con su correo y toca la tarjeta para descubrir a quién le tocó, y ve su lista de deseos.
 
 El sorteo se hace **en la base de datos**, no en el navegador: nadie (ni el organizador) puede ver a quién le tocó a los demás. Forma un círculo aleatorio, así que nadie se regala a sí mismo.

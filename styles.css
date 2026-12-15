@@ -94,6 +94,15 @@ textarea { resize: vertical; min-height: 90px; }
   padding: 10px 0; border-top: 1px solid var(--line);
 }
 .person:first-child { border-top: 0; }
+.pass-field { position: relative; display: block; }
+.pass-field input { padding-right: 48px; }
+.pass-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.pass-toggle:hover { color: var(--ink); background: #f2efe9; }
+
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; flex: none; border-radius: 10px;

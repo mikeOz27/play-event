@@ -49,6 +49,11 @@ const TRASH = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
   <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
 
+const EYE = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const EYE_OFF = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
+
 // La lista de deseos se guarda como texto, un deseo por línea.
 const parseWishes = (text) => String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
 const wishListHtml = (items) => `<ul class="wish-list">${items.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>`;
@@ -98,8 +103,12 @@ function renderAuth(mode = 'login') {
       <form id="f">
         ${signup ? '<label>Tu nombre<input name="name" required maxlength="60" autocomplete="name" placeholder="Como te conoce la familia"></label>' : ''}
         <label>Correo<input name="email" type="email" required autocomplete="email"></label>
-        <label>Contraseña<input name="password" type="password" required minlength="6"
-          autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+        <label>Contraseña
+          <span class="pass-field">
+            <input name="password" type="password" required minlength="6"
+              autocomplete="${signup ? 'new-password' : 'current-password'}">
+            <button type="button" class="pass-toggle" id="eye" aria-label="Ver contraseña" title="Ver contraseña">${EYE}</button>
+          </span></label>
         <button class="btn primary block" type="submit">${signup ? 'Crear cuenta' : 'Entrar'}</button>
       </form>
       <p class="switch">${signup ? '¿Ya tienes cuenta?' : '¿Primera vez?'}
@@ -107,6 +116,16 @@ function renderAuth(mode = 'login') {
     </section>`;
 
   $('#sw').onclick = () => renderAuth(signup ? 'login' : 'signup');
+  $('#eye').onclick = () => {
+    const input = $('input[name="password"]');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    $('#eye').innerHTML = show ? EYE_OFF : EYE;
+    const label = show ? 'Ocultar contraseña' : 'Ver contraseña';
+    $('#eye').setAttribute('aria-label', label);
+    $('#eye').title = label;
+    input.focus();
+  };
   $('#f').onsubmit = (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));

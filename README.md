@@ -35,9 +35,9 @@ Es seguro que esta clave sea pública: las reglas de seguridad (RLS) del `schema
 
 ## 3. Publicar en GitHub Pages
 
-1. Crea un repositorio en GitHub (p. ej. `amigo-navideno`) y sube estos archivos a la rama `main`.
+1. Crea un repositorio en GitHub (p. ej. `christmas-friend`) y sube estos archivos a la rama `main`.
 2. En el repo: **Settings → Pages → Source: Deploy from a branch → `main` / `(root)` → Save**.
-3. En un minuto estará en `https://TU-USUARIO.github.io/amigo-navideno/`.
+3. En un minuto estará en `https://TU-USUARIO.github.io/christmas-friend/`.
 4. (Opcional) En Supabase, **Authentication → URL Configuration → Site URL**, pon esa dirección.
 
 ## Probar en tu computador

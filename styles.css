@@ -496,3 +496,10 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   animation: none !important; transition: none !important;
 }
 html[data-motion="off"] #snow { display: none; }
+
+/* Eliminado del grupo */
+.removed-icon { font-size: 56px; line-height: 1; margin-bottom: 8px; animation: hop 2.4s ease-in-out infinite; display: inline-block; }
+.removed h1 { font-size: 1.35rem; }
+.notice { border-left: 4px solid var(--accent) !important; padding-right: 48px; }
+.notice h2 { margin-bottom: 6px; }
+.notice-close { position: absolute; top: 10px; right: 10px; color: var(--muted); }

@@ -33,6 +33,7 @@ function errMsg(e) {
     'Email not confirmed': 'Tu correo aún no está confirmado',
   };
   if (map[m]) return map[m];
+  if (m.startsWith('ELIMINADO: ')) return m.slice(11);
   if (m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('Load failed'))
     return 'No se pudo conectar con Supabase. Revisa tu conexión e intenta de nuevo.';
   if (m.includes('Invalid API key')) return 'La clave de config.js no es válida (usa la anon/publishable)';
@@ -259,12 +260,24 @@ async function renderHome() {
   if (error) throw error;
   const groups = (data || []).map((r) => r.group).filter(Boolean);
 
+  // Avisos de grupos de los que te quitaron (se pueden cerrar)
+  const { data: removals } = await sb.rpc('my_removals');
+  const dismissed = JSON.parse(localStorage.getItem('dismissedRemovals') || '[]');
+  const notices = (removals || []).filter((r) => !dismissed.includes(r.removed_at));
+
   app.innerHTML = `
     <div class="page-hero">
       <span class="hero-tree" aria-hidden="true">🎄</span>
       <h1>${hasName ? `Hola, ${esc(myName())} 👋` : 'Hola 👋'}</h1>
       <p class="hero-muted">Crea un grupo para tu familia o únete con un código.</p>
     </div>
+
+    ${notices.map((r) => `
+    <section class="card notice">
+      <button class="icon-btn notice-close" data-dismiss="${esc(r.removed_at)}" aria-label="Cerrar aviso" title="Cerrar">✕</button>
+      <h2>🚫 Te quitaron de «${esc(r.group_name)}»</h2>
+      <p class="muted small" style="margin:0">Si quieres volver, pide al organizador un nuevo código o enlace y escríbelo abajo en "Unirme a un grupo".</p>
+    </section>`).join('')}
 
     ${hasName ? '' : `
     <section class="card">
@@ -319,6 +332,10 @@ async function renderHome() {
     ev.preventDefault();
     go('#/unirse/' + new FormData(ev.target).get('code').trim().toUpperCase());
   };
+  app.querySelectorAll('[data-dismiss]').forEach((b) => b.onclick = () => {
+    localStorage.setItem('dismissedRemovals', JSON.stringify([...dismissed, b.dataset.dismiss]));
+    b.closest('.notice').remove();
+  });
   const setName = $('#set-name');
   if (setName) setName.onsubmit = (ev) => {
     ev.preventDefault();
@@ -350,8 +367,34 @@ async function renderHome() {
 async function joinByCode(code) {
   app.innerHTML = '<p class="loading">Uniéndote al grupo…</p>';
   const { data, error } = await sb.rpc('join_group', { p_code: code, p_my_name: myName() });
+  if (error?.message?.startsWith('ELIMINADO')) {
+    const { data: acc } = await sb.rpc('group_access', { p_code: code });
+    return renderRemoved(acc?.[0]?.group_name);
+  }
   if (error) throw error;
   location.replace('#/g/' + data);
+}
+
+// Pantalla para quien fue quitado del grupo
+function renderRemoved(groupName) {
+  app.innerHTML = `
+    <section class="card center removed">
+      <div class="removed-icon" aria-hidden="true">🚫</div>
+      <h1>Fuiste eliminado de este grupo</h1>
+      <p class="muted">${groupName
+        ? `El organizador te quitó de <strong>«${esc(groupName)}»</strong>.`
+        : 'El organizador te quitó de este grupo.'}
+        Si crees que es un error, pídele un <strong>nuevo código o enlace</strong> para volver a unirte.</p>
+      <form id="rejoin" class="row" style="grid-template-columns:1fr auto;margin:18px 0 12px">
+        <input name="code" class="code-input" required maxlength="6" placeholder="NUEVO CÓDIGO" aria-label="Nuevo código del grupo">
+        <button class="btn primary" type="submit">Unirme</button>
+      </form>
+      <a class="btn" href="#/">Ir a mis grupos</a>
+    </section>`;
+  $('#rejoin').onsubmit = (ev) => {
+    ev.preventDefault();
+    go('#/unirse/' + new FormData(ev.target).get('code').trim().toUpperCase());
+  };
 }
 
 async function renderGroup(code) {
@@ -359,11 +402,14 @@ async function renderGroup(code) {
   const { data: g, error } = await sb.from('groups').select('*').eq('code', code).maybeSingle();
   if (error) throw error;
   if (!g) {
+    const { data: acc } = await sb.rpc('group_access', { p_code: code });
+    const status = acc?.[0]?.status;
+    if (status === 'removed') return renderRemoved(acc[0].group_name);
     app.innerHTML = `
       <section class="card center">
-        <p>No eres parte de este grupo todavía.</p>
+        <p>${status === 'not_found' ? 'Este código ya no existe o cambió. Pide el enlace nuevo al organizador.' : 'No eres parte de este grupo todavía.'}</p>
         <div class="actions" style="justify-content:center">
-          <a class="btn primary" href="#/unirse/${esc(code)}">Unirme</a>
+          ${status === 'not_found' ? '' : `<a class="btn primary" href="#/unirse/${esc(code)}">Unirme</a>`}
           <a class="btn" href="#/">Volver</a>
         </div>
       </section>`;
@@ -439,6 +485,7 @@ async function renderGroup(code) {
           <div><div class="muted small">Código</div><div class="code">${esc(g.code)}</div></div>
           <div class="actions">
             <button class="btn" id="copy">Copiar enlace</button>
+            ${isOwner ? '<button class="btn" id="new-code" title="Crea un código nuevo; el actual deja de funcionar">Nuevo código</button>' : ''}
             <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${waText}">WhatsApp</a>
           </div>
         </div>
@@ -457,7 +504,7 @@ async function renderGroup(code) {
               <span>${esc(m.name)}
                 ${m.user_id === user.id ? '<span class="muted small">(tú)</span>' : ''}
                 ${m.user_id === g.owner_id ? '<span class="badge">organiza</span>' : ''}</span></span>
-            ${isOwner && !g.drawn_at && m.user_id !== user.id
+            ${isOwner && m.user_id !== user.id
               ? `<button class="icon-btn" data-remove="${esc(m.user_id)}" title="Quitar a ${esc(m.name)}" aria-label="Quitar a ${esc(m.name)}">${TRASH}</button>` : ''}
           </div>`).join('')}
       </div>
@@ -494,6 +541,17 @@ async function renderGroup(code) {
     catch { prompt('Copia este enlace:', link); }
   };
 
+  const newCode = $('#new-code');
+  if (newCode) newCode.onclick = () => {
+    if (!confirm('¿Crear un código nuevo?\n\nEl código y el enlace actuales dejarán de funcionar. Quienes ya están en el grupo no se ven afectados.')) return;
+    busy(newCode, async () => {
+      const { data: fresh, error } = await sb.rpc('new_code', { p_group: g.id });
+      if (error) throw error;
+      toast(`Nuevo código: ${fresh}. Comparte el enlace nuevo.`);
+      location.replace('#/g/' + fresh);
+    });
+  };
+
   const draw = $('#draw');
   if (draw) draw.onclick = () => {
     if (!confirm(`¿Sortear entre ${members.length} personas? Después nadie más podrá unirse sin rehacer el sorteo.`)) return;
@@ -507,10 +565,14 @@ async function renderGroup(code) {
 
   app.querySelectorAll('[data-remove]').forEach((b) => b.onclick = () => {
     const m = members.find((x) => x.user_id === b.dataset.remove);
-    if (!confirm(`¿Quitar a ${m.name} del grupo?`)) return;
+    const warn = g.drawn_at
+      ? `\n\nEl sorteo ya se hizo: al quitarlo se deshará y tendrás que sortear de nuevo.`
+      : '';
+    if (!confirm(`¿Quitar a ${m.name} del grupo?\n\nYa no podrá entrar con el código actual; para volver necesitará uno nuevo.${warn}`)) return;
     busy(b, async () => {
       const { error } = await sb.rpc('remove_member', { p_group: g.id, p_user: m.user_id });
       if (error) throw error;
+      toast(`${m.name} fue quitado del grupo`);
       renderGroup(code);
     });
   });

@@ -1,6 +1,6 @@
-# 🎁 Amigo Navideño
+# 🎉 PlayEvent
 
-Sorteo de amigo secreto para la familia. Página estática (GitHub Pages) + base de datos gratis (Supabase).
+Eventos y juegos para la familia: amigo navideño o secreto, rifa y trivia en vivo. Página estática (GitHub Pages) + base de datos gratis (Supabase).
 
 **Cómo funciona**
 1. El organizador crea una cuenta, crea un grupo y comparte el enlace (o el código de 6 letras) por WhatsApp.
@@ -35,9 +35,9 @@ Es seguro que esta clave sea pública: las reglas de seguridad (RLS) del `schema
 
 ## 3. Publicar en GitHub Pages
 
-1. Crea un repositorio en GitHub (p. ej. `christmas-friend`) y sube estos archivos a la rama `main`.
+1. Crea un repositorio en GitHub (p. ej. `play-event`) y sube estos archivos a la rama `main`.
 2. En el repo: **Settings → Pages → Source: Deploy from a branch → `main` / `(root)` → Save**.
-3. En un minuto estará en `https://TU-USUARIO.github.io/christmas-friend/`.
+3. En un minuto estará en `https://TU-USUARIO.github.io/play-event/`.
 4. (Opcional) En Supabase, **Authentication → URL Configuration → Site URL**, pon esa dirección.
 
 ## Probar en tu computador

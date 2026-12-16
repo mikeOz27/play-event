@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { BANK, PACKS } from './trivia-bank.js?v=14';
+import { BANK, PACKS } from './trivia-bank.js?v=15';
 
 const app = document.getElementById('app');
 const meBtn = document.getElementById('me');
@@ -178,10 +178,8 @@ function applyTheme() {
   if (changed) document.getElementById('snow')?.remove();
   ensureSnow();
   const brand = document.querySelector('.brand');
-  if (brand) brand.innerHTML = scene === 'secreto'
-    ? '<span aria-hidden="true">🤫</span> Amigo Secreto'
-    : '<span aria-hidden="true">🎁</span> Amigo Navideño';
-  document.title = scene === 'secreto' ? 'Amigo Secreto' : 'Amigo Navideño';
+  if (brand) brand.innerHTML = '<span aria-hidden="true">🎉</span> PlayEvent';
+  document.title = 'PlayEvent';
   root.dataset.mode = prefs.mode === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : prefs.mode;
   root.dataset.motion = prefs.motion;
 }
@@ -301,10 +299,10 @@ function renderAuth(mode = 'login') {
   app.innerHTML = `
     <div class="hero">
       <div class="gift" aria-hidden="true">🎁</div>
-      <p class="hero-title">Amigo Navideño</p>
+      <p class="hero-title">PlayEvent</p>
       <p class="hero-sub">${joining
-        ? 'Te invitaron a un sorteo 🎄 Entra o crea tu cuenta para unirte.'
-        : 'Sorteo de regalos para la familia ✨'}</p>
+        ? 'Te invitaron a un evento 🎉 Entra o crea tu cuenta para unirte.'
+        : 'Amigo secreto, rifas y trivia para tus reuniones ✨'}</p>
     </div>
     <section class="card auth-card">
       ${LIGHTS}

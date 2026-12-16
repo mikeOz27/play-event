@@ -826,3 +826,17 @@ details[open] > summary { margin-bottom: 14px; }
   .opt { min-height: 58px; }
   .cat-grid { grid-template-columns: 1fr; }
 }
+
+/* Trivias listas */
+.pack-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pack {
+  position: relative;   display: grid; justify-items: center; text-align: center; gap: 2px; padding: 12px 6px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 14px; color: var(--ink); transition: border-color .15s, transform .15s;
+}
+.pack input { position: absolute; opacity: 0; pointer-events: none; }
+.pack .pk-ico { font-size: 1.8rem; line-height: 1.2; }
+.pack strong { font-size: .85rem; line-height: 1.2; }
+.pack small { font-size: .72rem; }
+.pack:has(input:checked) { border-color: var(--accent); background: var(--soft); box-shadow: 0 0 0 1px var(--accent); }
+.pack:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 480px) { .pack-grid { grid-template-columns: 1fr 1fr; } }

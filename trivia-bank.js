@@ -8,6 +8,16 @@ export const CATEGORIES = {
   cine: { label: 'Cine y música', icon: '🎬' },
 };
 
+// Trivias listas: el organizador escoge una y solo ajusta tiempo y cantidad
+export const PACKS = {
+  navidad: { title: 'Trivia navideña', icon: '🎄', cats: ['navidad'] },
+  cine: { title: 'Cine y música', icon: '🎬', cats: ['cine'] },
+  general: { title: 'Cultura general', icon: '🌎', cats: ['general'] },
+  mezcla: { title: 'De todo un poco', icon: '🎲', cats: ['navidad', 'cine', 'general', 'colombia'] },
+  colombia: { title: 'Colombia', icon: '☕', cats: ['colombia'] },
+  propias: { title: 'Solo preguntas de la familia', icon: '✍️', cats: [] },
+};
+
 export const BANK = {
   navidad: [
     ['¿Cuántos días dura la Novena de Aguinaldos?', '9', '7', '10', '12'],
@@ -27,6 +37,16 @@ export const BANK = {
     ['¿En qué idioma se escribió originalmente el villancico "Noche de paz"?', 'Alemán', 'Inglés', 'Latín', 'Francés'],
     ['¿En qué país se popularizó la tradición del árbol de Navidad decorado?', 'Alemania', 'Estados Unidos', 'Italia', 'España'],
     ['¿Qué día celebran la Navidad las iglesias ortodoxas como la rusa?', '7 de enero', '25 de diciembre', '6 de enero', '31 de diciembre'],
+    ['¿Cómo se llama el muñeco que se quema en Colombia el 31 de diciembre?', 'El Año Viejo', 'El Judas', 'El Grinch', 'El Viejito Pascuero'],
+    ['Además de la mula, ¿qué animal acompaña al niño Jesús en el pesebre?', 'El buey', 'El caballo', 'El camello', 'El perro'],
+    ['¿Cómo se llaman los tres Reyes Magos?', 'Melchor, Gaspar y Baltasar', 'Mateo, Marcos y Lucas', 'Pedro, Pablo y Juan', 'Melchor, Pedro y Simón'],
+    ['¿Cómo le dicen a Santa Claus en Chile?', 'Viejito Pascuero', 'Papá Noel', 'Niño Dios', 'San Nicolás'],
+    ['San Nicolás, el santo que inspiró a Santa Claus, fue obispo en una ciudad del actual…', 'Turquía', 'Finlandia', 'Holanda', 'Alemania'],
+    ['¿Qué país regala cada año el gran árbol de Navidad de Trafalgar Square, en Londres?', 'Noruega', 'Suecia', 'Canadá', 'Alemania'],
+    ['Contando a Rodolfo, ¿cuántos renos tiran del trineo de Santa?', '9', '8', '6', '12'],
+    ['En la película "El expreso polar", ¿a dónde viaja el tren?', 'Al Polo Norte', 'A Laponia', 'A Alaska', 'A Groenlandia'],
+    ['¿Quién canta "Feliz Navidad, próspero año y felicidad"?', 'José Feliciano', 'Luis Miguel', 'Marc Anthony', 'Juan Gabriel'],
+    ['¿Qué se acostumbra hacer el 24 de diciembre a la medianoche en Colombia?', 'Abrir los regalos', 'Quemar el Año Viejo', 'Comer las 12 uvas', 'Prender las velitas'],
   ],
   colombia: [
     ['¿Quién escribió "Cien años de soledad"?', 'Gabriel García Márquez', 'Jorge Isaacs', 'Álvaro Mutis', 'Fernando Vallejo'],
@@ -63,6 +83,17 @@ export const BANK = {
     ['¿Quién escribió "Don Quijote de la Mancha"?', 'Miguel de Cervantes', 'Lope de Vega', 'Francisco de Quevedo', 'Garcilaso de la Vega'],
     ['¿Qué idioma tiene más hablantes nativos en el mundo?', 'Chino mandarín', 'Inglés', 'Español', 'Hindi'],
     ['¿Cuántos minutos tiene un día?', '1.440', '1.200', '2.400', '3.600'],
+    ['¿Cuántos planetas tiene el sistema solar?', '8', '9', '7', '10'],
+    ['¿Cuál es el órgano más grande del cuerpo humano?', 'La piel', 'El hígado', 'El cerebro', 'El corazón'],
+    ['¿Cuál es la montaña más alta del mundo?', 'El Everest', 'El K2', 'El Aconcagua', 'El Kilimanjaro'],
+    ['¿En qué continente está Egipto?', 'África', 'Asia', 'Europa', 'Oceanía'],
+    ['¿Cuántos colores tiene el arcoíris?', '7', '5', '6', '9'],
+    ['¿Cuál es la capital de Japón?', 'Tokio', 'Kioto', 'Osaka', 'Pekín'],
+    ['¿Quién propuso la teoría de la relatividad?', 'Albert Einstein', 'Isaac Newton', 'Galileo Galilei', 'Nikola Tesla'],
+    ['¿Cuántas patas tiene una araña?', '8', '6', '10', '12'],
+    ['¿Cuál es el desierto cálido más grande del mundo?', 'El Sahara', 'El de Atacama', 'El de Gobi', 'El de Kalahari'],
+    ['¿Qué instrumento tiene 88 teclas?', 'El piano', 'La guitarra', 'El violín', 'El arpa'],
+    ['¿En qué país están las pirámides de Giza?', 'Egipto', 'México', 'Perú', 'Grecia'],
   ],
   cine: [
     ['¿Qué película de Disney transcurre en Colombia?', 'Encanto', 'Coco', 'Moana', 'Valiente'],
@@ -80,5 +111,16 @@ export const BANK = {
     ['¿Cómo se llama el pez payaso que se pierde en la película de Pixar?', 'Nemo', 'Dory', 'Marlin', 'Gill'],
     ['¿A quién llaman "el Rey del Pop"?', 'Michael Jackson', 'Elvis Presley', 'Prince', 'Freddie Mercury'],
     ['¿Cuál fue la primera película larga de Pixar?', 'Toy Story', 'Bichos', 'Monsters, Inc.', 'Cars'],
+    ['¿Cómo se llama el vaquero de "Toy Story"?', 'Woody', 'Buzz', 'Jessie', 'Rex'],
+    ['¿Qué personaje dice "¡Hasta el infinito y más allá!"?', 'Buzz Lightyear', 'Woody', 'Superman', 'Wall-E'],
+    ['¿Qué actor hizo de Jack en "Titanic"?', 'Leonardo DiCaprio', 'Brad Pitt', 'Tom Cruise', 'Johnny Depp'],
+    ['¿Qué película de 1997 ganó 11 premios Óscar?', 'Titanic', 'Avatar', 'Forrest Gump', 'Gladiador'],
+    ['¿Cómo se llama la princesa de "La Sirenita"?', 'Ariel', 'Bella', 'Jazmín', 'Aurora'],
+    ['¿Cómo se llama el ogro verde de DreamWorks?', 'Shrek', 'Hulk', 'Fiona', 'Burro'],
+    ['En "Encanto", ¿cuál es el don de Luisa?', 'Una fuerza enorme', 'Ver el futuro', 'Controlar el clima', 'Hablar con los animales'],
+    ['En "Encanto", ¿de quién "no se habla"?', 'De Bruno', 'De Camilo', 'De Agustín', 'De Félix'],
+    ['¿Qué cantante colombiano canta "La camisa negra"?', 'Juanes', 'Carlos Vives', 'J Balvin', 'Maluma'],
+    ['¿Qué banda cantó "Bohemian Rhapsody"?', 'Queen', 'The Beatles', 'ABBA', 'Guns N\' Roses'],
+    ['¿En qué saga aparece el capitán Jack Sparrow?', 'Piratas del Caribe', 'Hook', 'Peter Pan', 'Moana'],
   ],
 };

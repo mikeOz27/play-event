@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { BANK, CATEGORIES } from './trivia-bank.js?v=13';
+import { BANK, PACKS } from './trivia-bank.js?v=14';
 
 const app = document.getElementById('app');
 const meBtn = document.getElementById('me');
@@ -976,6 +976,8 @@ async function loadGroup(code) {
   return g;
 }
 
+const packPool = (id) => PACKS[id].cats.flatMap((c) => BANK[c]);
+
 const gameHero = (icon, title, text) => `
   <div class="page-hero game-hero">
     <span class="game-ico" aria-hidden="true">${icon}</span>
@@ -1247,27 +1249,26 @@ async function renderTriviaHome(code) {
     ${isOwner ? `
       <section class="card">
         <h2>➕ Nueva trivia</h2>
+        <p class="muted small">Escoge una trivia lista: las preguntas ya vienen cargadas, solo ajusta el tiempo.</p>
         <form id="new-trivia" class="stack">
-          <label>Nombre<input name="title" required maxlength="80" value="Trivia familiar"></label>
-          <div class="field-label">Temas de las preguntas</div>
-          <div class="cat-grid">
-            ${Object.entries(CATEGORIES).map(([id, c]) => `
-              <label class="cat"><input type="checkbox" name="cat" value="${id}" checked>
-                <span>${c.icon} ${c.label} <small class="muted">(${BANK[id].length})</small></span></label>`).join('')}
+          <div class="pack-grid">
+            ${Object.entries(PACKS).map(([id, p]) => `
+              <label class="pack"><input type="radio" name="pack" value="${id}" ${id === 'navidad' ? 'checked' : ''}>
+                <span class="pk-ico" aria-hidden="true">${p.icon}</span><strong>${p.title}</strong>
+                <small class="muted">${p.cats.length ? `${packPool(id).length} preguntas` : 'Escríbelas tú'}</small></label>`).join('')}
           </div>
-          <div class="row">
-            <label>Preguntas del banco
-              <select name="count">
-                ${[0, 5, 10, 15, 20].map((n) => `<option value="${n}" ${n === 10 ? 'selected' : ''}>${n === 0 ? 'Ninguna (solo las mías)' : n}</option>`).join('')}
-              </select></label>
+          <div class="row" id="pack-settings">
+            <label id="count-field">Cantidad de preguntas
+              <select name="count"></select></label>
             <label>Tiempo por pregunta
               <select name="seconds">
-                ${[10, 15, 20, 30].map((n) => `<option value="${n}" ${n === 20 ? 'selected' : ''}>${n} segundos</option>`).join('')}
+                ${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === 20 ? 'selected' : ''}>${n} segundos</option>`).join('')}
               </select></label>
           </div>
           <details class="custom-q">
-            <summary>✍️ Agregar preguntas propias de la familia <span class="muted small" id="custom-count"></span></summary>
-            <p class="muted small">Ej: "¿Quién de la familia se casó primero?" Escribe de 2 a 4 opciones y marca la correcta.</p>
+            <summary>⚙️ Más opciones: nombre y preguntas de la familia <span class="muted small" id="custom-count"></span></summary>
+            <label style="margin-bottom:12px">Nombre de la trivia<input name="title" required maxlength="80" value="${PACKS.navidad.title}"></label>
+            <p class="muted small">Agrega preguntas propias, ej: "¿Quién de la familia se casó primero?" Escribe de 2 a 4 opciones y marca la correcta.</p>
             <ol id="custom-list" class="custom-list"></ol>
             <div class="stack" id="custom-form">
               <input id="cq" maxlength="200" placeholder="Pregunta">
@@ -1283,6 +1284,24 @@ async function renderTriviaHome(code) {
       </section>` : ''}`;
 
   if (!isOwner) return;
+  const form = $('#new-trivia');
+  let titleEdited = false;
+  form.elements.title.oninput = () => { titleEdited = true; };
+  const syncPack = () => {
+    const id = form.elements.pack.value;
+    const pool = packPool(id).length;
+    const prev = form.elements.count.value || '10';
+    const opts = [5, 10, 15, 20].filter((n) => n < pool);
+    form.elements.count.innerHTML = opts.map((n) => `<option value="${n}">${n}</option>`).join('')
+      + `<option value="all">Todas (${Math.min(pool, 50)})</option>`;
+    form.elements.count.value = [...form.elements.count.options].some((o) => o.value === prev) ? prev : (opts.includes(10) ? '10' : 'all');
+    $('#count-field').style.display = pool ? '' : 'none';
+    if (!titleEdited) form.elements.title.value = PACKS[id].title;
+    if (!pool) form.querySelector('.custom-q').open = true;
+  };
+  form.querySelectorAll('[name="pack"]').forEach((r) => { r.onchange = syncPack; });
+  syncPack();
+
   const drawCustom = () => {
     $('#custom-list').innerHTML = custom.map((q, i) => `
       <li><span>${esc(q.q)} <span class="muted small">→ ${esc(q.options[q.correct])}</span></span>
@@ -1305,21 +1324,21 @@ async function renderTriviaHome(code) {
     $('#cq').focus();
   };
 
-  $('#new-trivia').onsubmit = (ev) => {
+  form.onsubmit = (ev) => {
     ev.preventDefault();
-    const form = ev.target;
-    const cats = [...form.querySelectorAll('[name="cat"]:checked')].map((c) => c.value);
-    const count = Number(form.elements.count.value);
+    const pack = form.elements.pack.value;
+    const pool = packPool(pack);
+    const count = form.elements.count.value === 'all' ? 50 : Number(form.elements.count.value);
     busy(ev.submitter, async () => {
-      if (count > 0 && !cats.length) throw new Error('Escoge al menos un tema');
-      const fromBank = shuffle(cats.flatMap((c) => BANK[c])).slice(0, count).map(([q, ok, ...bad]) => {
+      if (!pool.length && !custom.length) throw new Error('Agrega al menos una pregunta en "Más opciones"');
+      const fromBank = shuffle(pool).slice(0, Math.max(0, Math.min(count, 50 - custom.length))).map(([q, ok, ...bad]) => {
         const options = shuffle([ok, ...bad]);
         return { q, options, correct: options.indexOf(ok) };
       });
       const questions = shuffle([...fromBank, ...custom]);
       if (!questions.length) throw new Error('Agrega al menos una pregunta');
       const { data: id, error: e } = await sb.rpc('create_trivia', {
-        p_group: g.id, p_title: form.elements.title.value.trim(),
+        p_group: g.id, p_title: form.elements.title.value.trim() || PACKS[pack].title,
         p_seconds: Number(form.elements.seconds.value), p_questions: questions,
       });
       if (e) throw e;

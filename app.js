@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { BANK, PACKS } from './trivia-bank.js?v=15';
+import { BANK, PACKS, BINGO_WORDS, VOTE_PROMPTS, CHALLENGES, CONTEST_IDEAS } from './trivia-bank.js?v=16';
 
 const app = document.getElementById('app');
 const meBtn = document.getElementById('me');
@@ -114,7 +114,8 @@ function eventFields(g = {}) {
       <label>Fecha del intercambio<input name="date" type="date" value="${esc(g.event_date || '')}"></label>
     </div>
     <label>Máximo de personas (opcional)<input name="max" type="number" inputmode="numeric" min="${MIN_PLAYERS}" max="200" value="${esc(g.max_members || '')}" placeholder="Sin límite · mínimo ${MIN_PLAYERS}"></label>
-    <label>Detalles (opcional)<textarea name="notes" rows="2" maxlength="300" placeholder="Lugar, hora, reglas… Ej: Casa de la abuela, 7 p.m., regalo envuelto">${esc(g.notes || '')}</textarea></label>`;
+    <label>Detalles (opcional)<textarea name="notes" rows="2" maxlength="300" placeholder="Lugar, hora, reglas… Ej: Casa de la abuela, 7 p.m., regalo envuelto">${esc(g.notes || '')}</textarea></label>
+    ${gamesFields(groupGames(g))}`;
 }
 
 function wireEventFields(form) {
@@ -256,6 +257,26 @@ async function route() {
     if (view === 'g' && param && sub === 'rifa') return await renderRaffle(param.toUpperCase());
     if (view === 'g' && param && sub === 'trivia' && extra) return await renderTriviaGame(param.toUpperCase(), extra);
     if (view === 'g' && param && sub === 'trivia') return await renderTriviaHome(param.toUpperCase());
+    if (view === 'g' && param && sub === 'bingo' && extra) return await renderBingo(param.toUpperCase(), extra);
+    if (view === 'g' && param && sub === 'bingo') return await renderGameList(param.toUpperCase(), 'bingo', {
+      intro: 'Cada quien recibe su cartón en el celular. Gana quien complete primero.', addLabel: 'Nuevo bingo (precargado)',
+      status: (b) => ({ lobby: '⏳ Por empezar', playing: '🔴 En juego', finished: `🏁 Ganó ${b.winner_name || ''}` }[b.status]),
+      create: (g) => DEFAULT_GAME.bingo(g) });
+    if (view === 'g' && param && sub === 'votos' && extra) return await renderVotes(param.toUpperCase(), extra);
+    if (view === 'g' && param && sub === 'votos') return await renderGameList(param.toUpperCase(), 'votos', {
+      intro: 'Sale una frase y todos votan en secreto por alguien del evento.', addLabel: 'Nueva votación (precargada)',
+      status: (v) => ({ lobby: `⏳ ${v.prompts.length} frases`, voting: `🔴 Frase ${v.current + 1}`, reveal: `🔴 Frase ${v.current + 1}`, finished: '🏁 Terminada' }[v.status]),
+      create: (g) => DEFAULT_GAME.votos(g) });
+    if (view === 'g' && param && sub === 'ruleta') return await renderRoulette(param.toUpperCase());
+    if (view === 'g' && param && sub === 'concurso' && extra) return await renderContest(param.toUpperCase(), extra);
+    if (view === 'g' && param && sub === 'concurso') return await renderGameList(param.toUpperCase(), 'concurso', {
+      intro: 'Cada quien sube su foto y todos votan por la mejor.', addLabel: 'Nuevo concurso',
+      status: (c) => ({ open: '📸 Recibiendo fotos', voting: '🗳️ Votación abierta', closed: '🏁 Terminado' }[c.status]),
+      create: (g) => {
+        const title = prompt(`Nombre del concurso (ideas: ${CONTEST_IDEAS.join(', ')}):`, CONTEST_IDEAS[1]);
+        if (!title || !title.trim()) return Promise.resolve({ error: new Error('Escribe un nombre para el concurso') });
+        return sb.rpc('create_contest', { p_group: g.id, p_title: title.trim() });
+      } });
     if (view === 'g' && param) return await renderGroup(param.toUpperCase());
     if (view === 'ajustes') return renderSettings();
     return await renderHome();
@@ -440,8 +461,15 @@ async function renderHome() {
   $('#create').onsubmit = (ev) => {
     ev.preventDefault();
     busy(ev.submitter, async () => {
+      const games = readGames(ev.target);
       const { data: code, error } = await sb.rpc('create_group', { ...eventParams(ev.target), p_my_name: myName() });
       if (error) throw error;
+      const { data: ng } = await sb.from('groups').select('*').eq('code', code).single();
+      if (ng) {
+        const { error: e2 } = await sb.rpc('set_group_games', { p_group: ng.id, p_games: games });
+        if (e2) throw e2;
+        await ensureDefaults({ ...ng, games }).catch(() => {});
+      }
       toast('Evento creado. ¡Comparte el enlace!');
       go('#/g/' + code);
     });
@@ -512,6 +540,7 @@ async function renderGroup(code) {
   }
 
   const isOwner = g.owner_id === user.id;
+  if (isOwner) ensureDefaults(g).catch(() => {});
   const me = members.find((m) => m.user_id === user.id);
   const link = joinLink(g.code);
   const K = kindOf(g);
@@ -545,10 +574,9 @@ async function renderGroup(code) {
     <section class="card games">
       <h2>🎉 Juegos para la reunión</h2>
       <div class="game-grid">
-        <a class="game-tile" href="#/g/${esc(g.code)}/rifa"><span class="gt-ico" aria-hidden="true">🎟️</span>
-          <strong>Rifa</strong><span class="muted small">Escoge tu número y espera el sorteo</span></a>
-        <a class="game-tile" href="#/g/${esc(g.code)}/trivia"><span class="gt-ico" aria-hidden="true">🧠</span>
-          <strong>Trivia</strong><span class="muted small">Preguntas en vivo con puntaje</span></a>
+        ${groupGames(g).map((k) => `
+          <a class="game-tile" href="#/g/${esc(g.code)}/${k}"><span class="gt-ico" aria-hidden="true">${GAMES[k].icon}</span>
+            <strong>${GAMES[k].name}</strong><span class="muted small">${GAMES[k].desc}</span></a>`).join('')}
       </div>
     </section>
     ${isOwner ? `
@@ -661,8 +689,12 @@ async function renderGroup(code) {
     $('#edit').onsubmit = (ev) => {
       ev.preventDefault();
       busy(ev.submitter, async () => {
+        const games = readGames(ev.target);
         const { error } = await sb.rpc('update_group', { ...eventParams(ev.target), p_group: g.id });
         if (error) throw error;
+        const { error: e2 } = await sb.rpc('set_group_games', { p_group: g.id, p_games: games });
+        if (e2) throw e2;
+        await ensureDefaults({ ...g, games }).catch(() => {});
         toast('Evento actualizado');
         renderGroup(code);
       });
@@ -767,8 +799,9 @@ async function renderGroup(code) {
 
   const del = $('#del');
   if (del) del.onclick = () => {
-    if (!confirm(`¿Eliminar "${g.name}" para todos? No se puede deshacer.`)) return;
+    if (!confirm(`¿Eliminar "${g.name}" para todos?\n\nSe borra todo lo del evento: participantes, sorteo, rifas, trivias, bingos, votaciones, ruleta y concursos con sus fotos. No se puede deshacer.`)) return;
     busy(del, async () => {
+      await purgePhotos(g.id).catch(() => {});
       const { error } = await sb.rpc('delete_group', { p_group: g.id });
       if (error) throw error;
       toast('Grupo eliminado');
@@ -946,7 +979,7 @@ function every(ms, fn) {
   timers.add(id);
   return id;
 }
-function stopTimers() { timers.forEach(clearInterval); timers.clear(); }
+function stopTimers() { timers.forEach(clearInterval); timers.clear(); stopLive(); }
 
 const shuffle = (arr) => {
   const a = [...arr];
@@ -985,10 +1018,9 @@ const gameHero = (icon, title, text) => `
 
 /* ---------- RIFA ---------- */
 async function renderRaffle(code) {
-  app.innerHTML = '<p class="loading">Cargando…</p>';
-  const g = await loadGroup(code);
-  if (!g) return;
-  const isOwner = g.owner_id === user.id;
+  const page = await gamePage(code, 'rifa');
+  if (!page) return;
+  const { g, isOwner } = page;
 
   app.innerHTML = `
     <a href="#/g/${esc(code)}" class="link small back">← ${esc(g.name)}</a>
@@ -1015,6 +1047,7 @@ async function renderRaffle(code) {
   const guestMode = new Set();
   const openHolders = new Set();
   const prevStatus = {};
+  const editing = new Set();
   let lastKey = '';
   let current = { raffles: [], tickets: [] };
 
@@ -1030,7 +1063,7 @@ async function renderRaffle(code) {
       tickets = res.data;
     }
     const key = JSON.stringify([raffles, tickets]);
-    if (key === lastKey) return;
+    if (key === lastKey || editing.size) return;
     lastKey = key;
     const fresh = raffles.filter((r) => r.status === 'done' && prevStatus[r.id] === 'open');
     raffles.forEach((r) => { prevStatus[r.id] = r.status; });
@@ -1061,6 +1094,18 @@ async function renderRaffle(code) {
           </div>
           ${open ? '<span class="badge live">Abierta</span>' : '<span class="badge">Sorteada</span>'}
         </div>
+        ${editing.has(r.id) ? `
+          <form class="stack raffle-edit" data-raffle-form="${r.id}">
+            <label>¿Qué se rifa?<input name="prize" required maxlength="80" value="${esc(r.prize)}"></label>
+            <div class="row">
+              <label>Números del 1 al…<input name="max" type="number" inputmode="numeric" min="10" max="500" value="${r.max_number}" required></label>
+              <label>Números por persona<input name="per" type="number" inputmode="numeric" min="1" max="10" value="${r.per_person}" required></label>
+            </div>
+            <div class="actions">
+              <button class="btn primary" type="submit">Guardar</button>
+              <button class="btn" type="button" data-cancel-edit="${r.id}">Cancelar</button>
+            </div>
+          </form>` : ''}
         ${!open ? `
           <div class="winner" data-winner>
             <div class="muted small">Número ganador</div>
@@ -1086,7 +1131,8 @@ async function renderRaffle(code) {
         ${isOwner ? `
           <div class="actions raffle-actions">
             ${open
-              ? `<button class="btn primary" data-draw="${r.id}" ${ts.length ? '' : 'disabled'}>Sortear 🎉</button>`
+              ? `<button class="btn primary" data-draw="${r.id}" ${ts.length ? '' : 'disabled'}>Sortear 🎉</button>
+                 <button class="btn" data-edit-raffle="${r.id}">✏️ Editar</button>`
               : `<button class="btn" data-reopen="${r.id}">Volver a sortear</button>`}
             <button class="btn danger" data-del-raffle="${r.id}">Eliminar</button>
           </div>` : ''}
@@ -1111,6 +1157,7 @@ async function renderRaffle(code) {
     const { data, error } = await sb.rpc(fn, args);
     if (error) throw error;
     if (msg) toast(typeof msg === 'function' ? msg(data) : msg);
+    ping();
     await load();
     return data;
   };
@@ -1169,6 +1216,8 @@ async function renderRaffle(code) {
       if (!confirm(`¿Sortear "${r.prize}" entre ${count} ${count === 1 ? 'número' : 'números'}?`)) return;
       return busy(b, () => rpc('draw_raffle', { p_raffle: r.id }));
     }
+    if (b.dataset.editRaffle) { editing.add(b.dataset.editRaffle); paint(); return; }
+    if (b.dataset.cancelEdit) { editing.delete(b.dataset.cancelEdit); lastKey = ''; paint(); load().catch(() => {}); return; }
     if (b.dataset.reopen) {
       if (!confirm('¿Volver a sortear? Se borra el ganador y se conservan los números de todos.')) return;
       return busy(b, () => rpc('reopen_raffle', { p_raffle: b.dataset.reopen }, 'Rifa abierta otra vez'));
@@ -1178,6 +1227,20 @@ async function renderRaffle(code) {
       if (!confirm(`¿Eliminar la rifa "${r.prize}" y todos sus números? No se puede deshacer.`)) return;
       return busy(b, () => rpc('delete_raffle', { p_raffle: r.id }, 'Rifa eliminada'));
     }
+  };
+
+  list.onsubmit = (ev) => {
+    const f = ev.target.closest('[data-raffle-form]');
+    if (!f) return;
+    ev.preventDefault();
+    const rid = f.dataset.raffleForm;
+    busy(ev.submitter, async () => {
+      const { error } = await sb.rpc('update_raffle', { p_raffle: rid, p_prize: f.elements.prize.value.trim(),
+        p_max: Number(f.elements.max.value), p_per: Number(f.elements.per.value) });
+      if (error) throw error;
+      editing.delete(rid); lastKey = '';
+      toast('Rifa actualizada'); ping(); await load();
+    });
   };
 
   const form = $('#new-raffle');
@@ -1193,7 +1256,9 @@ async function renderRaffle(code) {
   };
 
   await load();
-  every(3000, () => load().catch(() => {}));
+  const reload = serial(load);
+  goLive(g.id, reload);
+  every(5000, reload);
 }
 
 // Animación de tómbola: pasan números al azar y se detiene en el ganador
@@ -1221,10 +1286,9 @@ function spinWinner(el, pool, final) {
 
 /* ---------- TRIVIA: lista y creación ---------- */
 async function renderTriviaHome(code) {
-  app.innerHTML = '<p class="loading">Cargando…</p>';
-  const g = await loadGroup(code);
-  if (!g) return;
-  const isOwner = g.owner_id === user.id;
+  const page = await gamePage(code, 'trivia');
+  if (!page) return;
+  const { g, isOwner } = page;
   const { data: trivias, error } = await sb.from('trivias').select('*')
     .eq('group_id', g.id).order('created_at', { ascending: false });
   if (error) throw error;
@@ -1329,10 +1393,7 @@ async function renderTriviaHome(code) {
     const count = form.elements.count.value === 'all' ? 50 : Number(form.elements.count.value);
     busy(ev.submitter, async () => {
       if (!pool.length && !custom.length) throw new Error('Agrega al menos una pregunta en "Más opciones"');
-      const fromBank = shuffle(pool).slice(0, Math.max(0, Math.min(count, 50 - custom.length))).map(([q, ok, ...bad]) => {
-        const options = shuffle([ok, ...bad]);
-        return { q, options, correct: options.indexOf(ok) };
-      });
+      const fromBank = bankQuestions(pack, Math.max(0, Math.min(count, 50 - custom.length)));
       const questions = shuffle([...fromBank, ...custom]);
       if (!questions.length) throw new Error('Agrega al menos una pregunta');
       const { data: id, error: e } = await sb.rpc('create_trivia', {
@@ -1341,6 +1402,7 @@ async function renderTriviaHome(code) {
       });
       if (e) throw e;
       toast(`Trivia creada con ${questions.length} preguntas`);
+      ping();
       go(`#/g/${code}/trivia/${id}`);
     });
   };
@@ -1348,12 +1410,13 @@ async function renderTriviaHome(code) {
 
 /* ---------- TRIVIA: el juego en vivo ---------- */
 async function renderTriviaGame(code, id) {
-  app.innerHTML = '<p class="loading">Cargando…</p>';
-  const g = await loadGroup(code);
-  if (!g) return;
+  const page = await gamePage(code, 'trivia');
+  if (!page) return;
+  const { g, isOwner } = page;
   app.innerHTML = `
     <a href="#/g/${esc(code)}/trivia" class="link small back">← Trivias</a>
-    <div id="tv"><p class="loading">Cargando…</p></div>`;
+    <div id="tv"><p class="loading">Cargando…</p></div>
+    ${isOwner ? '<div id="admin" hidden></div>' : ''}`;
   const tv = $('#tv');
   let st = null, key = '', skew = 0, autoSent = -1, celebrated = '';
 
@@ -1366,13 +1429,13 @@ async function renderTriviaGame(code, id) {
     st = data;
     skew = Date.now() - Date.parse(st.now);
     const shown = st.status === 'reveal' || st.status === 'finished';
-    const k = JSON.stringify([st.status, st.current, st.answered, st.my_choice, st.players, shown ? st.scores : 0]);
+    const k = JSON.stringify([st.status, st.current, st.answered, st.my_choice, st.players, shown ? st.scores : 0, st.title, st.total, st.seconds]);
     if (k !== key) { key = k; paint(); }
     autoReveal();
   };
 
   const control = (action) => sb.rpc('trivia_control', { p_trivia: id, p_action: action })
-    .then(({ error }) => { if (error) throw error; return load(); });
+    .then(({ error }) => { if (error) throw error; ping(); return load(); });
 
   // El celular del organizador revela solo cuando se acaba el tiempo o todos respondieron
   const autoReveal = () => {
@@ -1405,6 +1468,12 @@ async function renderTriviaGame(code, id) {
   const paint = () => {
     const owner = st.is_owner;
     const last = st.current + 1 >= st.total;
+    const admin = $('#admin');
+    if (admin) {
+      const show = st.status === 'lobby';
+      if (show && admin.hidden) drawAdmin().catch((e) => toast(errMsg(e), true));
+      admin.hidden = !show;
+    }
     if (st.status === 'lobby') {
       tv.innerHTML = `
         <section class="card center tv-lobby">
@@ -1449,7 +1518,8 @@ async function renderTriviaGame(code, id) {
         <section class="card">
           <h2>🏆 Tabla de posiciones</h2>
           ${board(5)}
-          ${owner ? `<button class="btn primary block" data-act="next">${last ? 'Ver resultados finales 🏆' : 'Siguiente pregunta ▶'}</button>`
+          ${owner ? `<button class="btn primary block" data-act="next">${last ? 'Ver resultados finales 🏆' : 'Siguiente pregunta ▶'}</button>
+              <button class="link small stop-link" data-act="restart">⏹ Detener y volver al inicio (para editar preguntas)</button>`
             : '<p class="muted small center">El organizador pasará a la siguiente pregunta…</p>'}
         </section>`;
     } else {
@@ -1507,6 +1577,7 @@ async function renderTriviaGame(code, id) {
       paint();
       sb.rpc('answer_trivia', { p_trivia: id, p_choice: choice }).then(({ error }) => {
         if (error) { toast(errMsg(error), true); }
+        ping();
         load().catch(() => {});
       });
       return;
@@ -1527,9 +1598,813 @@ async function renderTriviaGame(code, id) {
     busy(b, () => control(act));
   };
 
+  // Editor de preguntas (solo el organizador, antes de empezar)
+  const drawAdmin = async () => {
+    const admin = $('#admin');
+    if (!admin) return;
+    const { data: qs, error } = await sb.rpc('trivia_questions_admin', { p_trivia: id });
+    if (error) throw error;
+    const wasOpen = admin.querySelector('details')?.open;
+    const ownOpen = admin.querySelector('.custom-q')?.open;
+    admin.innerHTML = `
+      <section class="card">
+        <details ${wasOpen ? 'open' : ''}>
+          <summary><h2>✏️ Editar trivia (${qs.length} ${qs.length === 1 ? 'pregunta' : 'preguntas'})</h2></summary>
+          <form id="tr-meta" class="row3">
+            <label>Nombre<input name="title" required maxlength="80" value="${esc(st.title)}"></label>
+            <label>Tiempo<select name="seconds">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === st.seconds ? 'selected' : ''}>${n} s</option>`).join('')}</select></label>
+            <button class="btn dark" type="submit">Guardar</button>
+          </form>
+          <ol class="q-list">
+            ${qs.map((q) => `
+              <li><div><strong>${esc(q.q)}</strong><span class="muted small">✓ ${esc(q.options[q.correct])}</span></div>
+                <button type="button" class="icon-btn" data-del-q="${q.idx}" aria-label="Quitar pregunta">${TRASH}</button></li>`).join('')}
+          </ol>
+          <form id="tr-bank" class="row3">
+            <label>Agregar preguntas listas de
+              <select name="pack">${Object.entries(PACKS).filter(([, p]) => p.cats.length).map(([k, p]) => `<option value="${k}">${p.icon} ${p.title}</option>`).join('')}</select></label>
+            <label>Cuántas<select name="count">${[1, 3, 5, 10].map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
+            <button class="btn" type="submit">Agregar</button>
+          </form>
+          <details class="custom-q" style="margin-top:12px" ${ownOpen ? 'open' : ''}>
+            <summary>✍️ Escribir una pregunta propia</summary>
+            <form id="tr-own" class="stack">
+              <input name="q" maxlength="200" placeholder="Pregunta" required>
+              ${[0, 1, 2, 3].map((i) => `
+                <label class="opt-input"><input type="radio" name="ok" value="${i}" ${i === 0 ? 'checked' : ''} aria-label="Opción ${i + 1} es la correcta">
+                  <input name="o${i}" maxlength="80" placeholder="Opción ${i + 1}${i > 1 ? ' (opcional)' : ''}"></label>`).join('')}
+              <p class="muted small" style="margin:0">Marca con el círculo la respuesta correcta.</p>
+              <button class="btn" type="submit">Agregar pregunta</button>
+            </form>
+          </details>
+        </details>
+      </section>`;
+    const after = async (msg) => { toast(msg); ping(); key = ''; await load(); await drawAdmin(); };
+    admin.querySelectorAll('[data-del-q]').forEach((b) => b.onclick = () => busy(b, async () => {
+      const { error: e } = await sb.rpc('trivia_remove_question', { p_trivia: id, p_idx: Number(b.dataset.delQ) });
+      if (e) throw e;
+      await after('Pregunta quitada');
+    }));
+    $('#tr-meta').onsubmit = (ev) => {
+      ev.preventDefault();
+      const f = ev.target;
+      busy(ev.submitter, async () => {
+        const { error: e } = await sb.rpc('trivia_update', { p_trivia: id, p_title: f.elements.title.value.trim(), p_seconds: Number(f.elements.seconds.value) });
+        if (e) throw e;
+        await after('Trivia actualizada');
+      });
+    };
+    $('#tr-bank').onsubmit = (ev) => {
+      ev.preventDefault();
+      const f = ev.target;
+      busy(ev.submitter, async () => {
+        const have = new Set(qs.map((q) => q.q));
+        const pool = shuffle(packPool(f.elements.pack.value).filter(([q]) => !have.has(q)));
+        if (!pool.length) throw new Error('Ya están todas las preguntas de ese tema');
+        const add = pool.slice(0, Number(f.elements.count.value)).map(([q, ok, ...bad]) => {
+          const options = shuffle([ok, ...bad]);
+          return { q, options, correct: options.indexOf(ok) };
+        });
+        const { error: e } = await sb.rpc('trivia_add_questions', { p_trivia: id, p_questions: add });
+        if (e) throw e;
+        await after(`${add.length} ${add.length === 1 ? 'pregunta agregada' : 'preguntas agregadas'}`);
+      });
+    };
+    $('#tr-own').onsubmit = (ev) => {
+      ev.preventDefault();
+      const f = ev.target;
+      const raw = [0, 1, 2, 3].map((i) => f.elements['o' + i].value.trim());
+      const ok = Number(f.querySelector('[name="ok"]:checked').value);
+      if (!raw[ok]) return toast('La opción marcada como correcta está vacía', true);
+      const options = raw.filter(Boolean);
+      if (options.length < 2) return toast('Escribe al menos 2 opciones', true);
+      busy(ev.submitter, async () => {
+        const { error: e } = await sb.rpc('trivia_add_questions', { p_trivia: id,
+          p_questions: [{ q: f.elements.q.value.trim(), options, correct: options.indexOf(raw[ok]) }] });
+        if (e) throw e;
+        await after('Pregunta agregada');
+      });
+    };
+  };
+
   await load();
-  every(1500, () => load().catch(() => {}));
+  goLive(g.id, serial(load));
+  every(3000, () => load().catch(() => {}));
   every(200, tick);
+}
+
+/* =========================================================
+   JUEGOS POR EVENTO: registro, precarga y tiempo real
+   ========================================================= */
+const GAMES = {
+  rifa: { icon: '🎟️', name: 'Rifa', desc: 'Escoge tu número y espera el sorteo' },
+  trivia: { icon: '🧠', name: 'Trivia', desc: 'Preguntas en vivo con puntaje' },
+  bingo: { icon: '🎱', name: 'Bingo', desc: 'Tu cartón en el celular, balotas en vivo' },
+  votos: { icon: '🗳️', name: '¿Quién es más probable?', desc: 'Votación secreta entre todos' },
+  ruleta: { icon: '🎡', name: 'Ruleta de retos', desc: '¿A quién le toca y qué reto?' },
+  concurso: { icon: '🏆', name: 'Concursos', desc: 'Suban su foto y voten por la mejor' },
+};
+const GAME_TABLE = {
+  rifa: 'raffles', trivia: 'trivias', bingo: 'bingo_games', votos: 'vote_games', ruleta: 'roulette_games', concurso: 'contests',
+};
+const groupGames = (g) => (Array.isArray(g?.games) && g.games.length ? g.games : Object.keys(GAMES))
+  .filter((k) => GAMES[k]).sort((a, b) => Object.keys(GAMES).indexOf(a) - Object.keys(GAMES).indexOf(b));
+
+function gamesFields(selected = Object.keys(GAMES)) {
+  return `
+    <div class="field-label">Juegos del evento <span class="muted small">(mínimo 1; vienen listos y los puedes editar)</span></div>
+    <div class="games-pick">
+      ${Object.entries(GAMES).map(([id, x]) => `
+        <label class="cat"><input type="checkbox" name="games" value="${id}" ${selected.includes(id) ? 'checked' : ''}>
+          <span>${x.icon} ${x.name}</span></label>`).join('')}
+    </div>`;
+}
+function readGames(form) {
+  const games = [...form.querySelectorAll('[name="games"]:checked')].map((c) => c.value);
+  if (!games.length) throw new Error('Escoge al menos un juego para el evento');
+  return games;
+}
+
+// Preguntas al azar de una trivia lista, con las opciones mezcladas
+function bankQuestions(pack, count) {
+  return shuffle(packPool(pack)).slice(0, count).map(([q, ok, ...bad]) => {
+    const options = shuffle([ok, ...bad]);
+    return { q, options, correct: options.indexOf(ok) };
+  });
+}
+
+// Cada juego asignado viene preparado: si aún no tiene contenido, se crea con lo precargado
+const DEFAULT_GAME = {
+  rifa: (g) => sb.rpc('create_raffle', { p_group: g.id, p_prize: 'Premio sorpresa 🎁', p_max: 50, p_per: 1 }),
+  trivia: (g) => sb.rpc('create_trivia', { p_group: g.id, p_title: 'Trivia navideña', p_seconds: 20, p_questions: bankQuestions('navidad', 10) }),
+  bingo: (g) => sb.rpc('create_bingo', { p_group: g.id, p_title: 'Bingo navideño', p_mode: 'words', p_words: BINGO_WORDS, p_rule: 'line' }),
+  votos: (g) => sb.rpc('create_vote_game', { p_group: g.id, p_title: '¿Quién es más probable…?', p_prompts: VOTE_PROMPTS }),
+  ruleta: (g) => sb.rpc('create_roulette', { p_group: g.id, p_title: 'Ruleta de retos', p_challenges: CHALLENGES }),
+  concurso: (g) => sb.rpc('create_contest', { p_group: g.id, p_title: CONTEST_IDEAS[0] }),
+};
+const prepared = new Set();
+async function ensureDefaults(g, keys = groupGames(g)) {
+  await Promise.all(keys.map(async (k) => {
+    if (prepared.has(g.id + k)) return;
+    const { count, error } = await sb.from(GAME_TABLE[k]).select('id', { count: 'exact', head: true }).eq('group_id', g.id);
+    if (error) return;
+    if (!count) { const { error: e } = await DEFAULT_GAME[k](g); if (e) throw e; }
+    prepared.add(g.id + k);
+  }));
+}
+
+// Tiempo real: un canal por evento. Cuando alguien hace algo, avisa ("ping")
+// y los demás recargan al instante. Los datos se leen siempre con las reglas de seguridad.
+let liveCh = null;
+function goLive(groupId, onPing) {
+  stopLive();
+  liveCh = sb.channel('pe-' + groupId, { config: { broadcast: { self: false } } });
+  liveCh.on('broadcast', { event: 'ping' }, () => onPing()).subscribe();
+}
+function ping() {
+  try { liveCh?.send({ type: 'broadcast', event: 'ping', payload: {} }); } catch { /* sin conexión: queda el sondeo */ }
+}
+function stopLive() { if (liveCh) { sb.removeChannel(liveCh); liveCh = null; } }
+
+// Evita cargas superpuestas cuando llegan varios avisos juntos
+function serial(fn) {
+  let running = false, again = false;
+  const run = async () => {
+    if (running) { again = true; return; }
+    running = true;
+    try { await fn(); } catch { /* se reintenta en el próximo aviso */ }
+    finally { running = false; if (again) { again = false; run(); } }
+  };
+  return run;
+}
+
+const readLines = (text) => String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
+const linesBox = (name, items, rows = 8) =>
+  `<textarea name="${name}" rows="${rows}">${esc(items.join('\n'))}</textarea>`;
+
+// Encabezado común de las páginas de un juego
+async function gamePage(code, key) {
+  app.innerHTML = '<p class="loading">Cargando…</p>';
+  const g = await loadGroup(code);
+  if (!g) return null;
+  if (!groupGames(g).includes(key)) {
+    app.innerHTML = `<section class="card center"><p>Este juego no está activo en el evento.</p>
+      <a class="btn" href="#/g/${esc(code)}">Volver al evento</a></section>`;
+    return null;
+  }
+  const isOwner = g.owner_id === user.id;
+  if (isOwner) await ensureDefaults(g, [key]).catch(() => {});
+  return { g, isOwner };
+}
+
+// Lista de partidas de un juego (Bingo, Votaciones, Concursos)
+async function renderGameList(code, key, opts) {
+  const page = await gamePage(code, key);
+  if (!page) return;
+  const { g, isOwner } = page;
+  const { data: items, error } = await sb.from(GAME_TABLE[key]).select('*')
+    .eq('group_id', g.id).order('created_at', { ascending: false });
+  if (error) throw error;
+  const G = GAMES[key];
+  app.innerHTML = `
+    <a href="#/g/${esc(code)}" class="link small back">← ${esc(g.name)}</a>
+    ${gameHero(G.icon, G.name, opts.intro)}
+    ${items.map((it) => `
+      <a class="card trivia-item" href="#/g/${esc(code)}/${key}/${it.id}">
+        <span><strong>${esc(it.title)}</strong><span class="muted small">${opts.status(it)}</span></span>
+        <span class="btn primary">Entrar ▶</span>
+      </a>`).join('') || '<section class="card center"><p class="muted">Todavía no hay nada aquí.</p></section>'}
+    ${isOwner ? `<div class="center"><button class="btn" id="add-item">➕ ${opts.addLabel}</button></div>` : ''}`;
+  const add = $('#add-item');
+  if (add) add.onclick = () => busy(add, async () => {
+    const { data: id, error: e } = await opts.create(g);
+    if (e) throw e;
+    ping();
+    go(`#/g/${code}/${key}/${id}`);
+  });
+}
+
+/* ---------- 🎱 BINGO ---------- */
+const bingoLabel = (st, n) => (n === 0 ? '⭐' : st.mode === 'numbers' ? String(n) : st.words[n - 1]);
+
+async function renderBingo(code, id) {
+  const page = await gamePage(code, 'bingo');
+  if (!page) return;
+  const { g, isOwner } = page;
+  app.innerHTML = `
+    <a href="#/g/${esc(code)}/bingo" class="link small back">← Bingos</a>
+    <div id="tv"><p class="loading">Cargando…</p></div>
+    ${isOwner ? '<div id="admin"></div>' : ''}`;
+  const tv = $('#tv');
+  let st = null, key = '', lastDrawn = -1, celebrated = false;
+  const markKey = () => `bingo:${id}:${(st.card || []).join('.')}`;
+  const marks = () => new Set(JSON.parse(localStorage.getItem(markKey()) || '[]'));
+
+  const load = async () => {
+    const { data, error } = await sb.rpc('bingo_state', { p_game: id });
+    if (error) throw error;
+    st = data;
+    const k = JSON.stringify([st.status, st.drawn, st.winner_name, st.players, st.title, st.rule, st.mode, st.card]);
+    if (k !== key) { key = k; paint(); }
+  };
+  const reload = serial(load);
+
+  const paint = () => {
+    const drawn = st.drawn || [];
+    const last = drawn[drawn.length - 1];
+    const fresh = drawn.length > lastDrawn && lastDrawn >= 0;
+    lastDrawn = drawn.length;
+    const m = marks();
+    const ruleText = st.rule === 'full' ? 'Gana quien llene todo el cartón' : 'Gana quien complete una línea (horizontal, vertical o diagonal)';
+    if (st.status === 'finished' && !celebrated) { celebrated = true; celebrate(); }
+    if (st.status !== 'finished') celebrated = false;
+    tv.innerHTML = `
+      <section class="card bingo">
+        <div class="raffle-head">
+          <div><h1 style="font-size:1.3rem">🎱 ${esc(st.title)}</h1><p class="muted small">${ruleText}</p></div>
+          <span class="badge ${st.status === 'playing' ? 'live' : ''}">${{ lobby: 'Por empezar', playing: 'En juego', finished: 'Terminado' }[st.status]}</span>
+        </div>
+        ${st.status === 'finished' ? `
+          <div class="winner landed"><div class="muted small">¡Tenemos ganador!</div>
+            <div class="win-name" style="font-size:1.6rem">🏆 ${esc(st.winner_name)}${st.winner_me ? ' (¡tú!)' : ''}</div></div>` : ''}
+        <div class="ball-row">
+          <div class="ball ${fresh ? 'pop' : ''}">${last != null ? esc(bingoLabel(st, last)) : '?'}</div>
+          <div class="muted small">${drawn.length ? `Balota ${drawn.length} de ${st.pool}` : 'Aún no sale ninguna balota'}</div>
+        </div>
+        ${drawn.length > 1 ? `<div class="drawn">${drawn.slice(0, -1).reverse().map((n) => `<span>${esc(bingoLabel(st, n))}</span>`).join('')}</div>` : ''}
+        ${st.card ? `
+          <p class="muted small center" style="margin:14px 0 6px">Tu cartón: toca las casillas que van saliendo</p>
+          <div class="bingo-card ${st.mode}">
+            ${st.card.map((n, i) => `<button class="cell ${n === 0 ? 'free dab' : ''} ${m.has(i) ? 'dab' : ''} ${n !== 0 && drawn.includes(n) ? 'called' : ''}"
+              data-cell="${i}" ${n === 0 ? 'disabled' : ''}>${esc(bingoLabel(st, n))}</button>`).join('')}
+          </div>
+          ${st.status === 'playing' ? '<button class="btn primary block bingo-btn" data-act="claim">¡BINGO! 🎉</button>' : ''}`
+        : '<p class="muted">Este bingo necesita al menos 24 palabras.</p>'}
+        ${isOwner ? `
+          <div class="tv-host">
+            <span class="muted small">${st.players} ${st.players === 1 ? 'cartón' : 'cartones'} en juego</span>
+            ${st.status === 'finished'
+              ? '<button class="btn" data-act="restart">Jugar de nuevo</button>'
+              : `<button class="btn primary" data-act="draw">${drawn.length ? 'Sacar otra balota 🎱' : 'Empezar: sacar balota 🎱'}</button>`}
+          </div>` : st.status === 'lobby' ? '<p class="muted small center">Esperando a que el organizador saque la primera balota…</p>' : ''}
+      </section>`;
+    const admin = $('#admin');
+    if (admin) admin.hidden = st.status === 'playing';
+  };
+
+  tv.onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.cell != null) {
+      const m = marks(), i = Number(b.dataset.cell);
+      if (m.has(i)) m.delete(i); else m.add(i);
+      localStorage.setItem(markKey(), JSON.stringify([...m]));
+      b.classList.toggle('dab');
+      return;
+    }
+    const act = b.dataset.act;
+    if (act === 'draw') return busy(b, async () => {
+      const { error } = await sb.rpc('bingo_draw', { p_game: id }); if (error) throw error; ping(); await load();
+    });
+    if (act === 'claim') return busy(b, async () => {
+      const { data: won, error } = await sb.rpc('bingo_claim', { p_game: id }); if (error) throw error;
+      if (won) { ping(); await load(); } else toast('Todavía no tienes bingo. ¡Revisa tu cartón! 👀', true);
+    });
+    if (act === 'restart') {
+      if (!confirm('¿Jugar de nuevo? Todos reciben un cartón nuevo.')) return;
+      return busy(b, async () => {
+        const { error } = await sb.rpc('bingo_restart', { p_game: id }); if (error) throw error; ping(); await load();
+      });
+    }
+  };
+
+  await load();
+  if (isOwner) {
+    $('#admin').innerHTML = `
+      <section class="card">
+        <details>
+          <summary><h2>✏️ Editar bingo</h2></summary>
+          <form id="bingo-edit" class="stack">
+            <label>Nombre<input name="title" required maxlength="80" value="${esc(st.title)}"></label>
+            <div class="row">
+              <label>Cartón con
+                <select name="mode">
+                  <option value="words" ${st.mode === 'words' ? 'selected' : ''}>Palabras</option>
+                  <option value="numbers" ${st.mode === 'numbers' ? 'selected' : ''}>Números del 1 al 75</option>
+                </select></label>
+              <label>Para ganar
+                <select name="rule">
+                  <option value="line" ${st.rule === 'line' ? 'selected' : ''}>Una línea</option>
+                  <option value="full" ${st.rule === 'full' ? 'selected' : ''}>Cartón lleno</option>
+                </select></label>
+            </div>
+            <label>Palabras (una por línea, mínimo 24)${linesBox('words', st.words.length ? st.words : BINGO_WORDS, 10)}</label>
+            <div class="actions">
+              <button class="btn primary" type="submit">Guardar cambios</button>
+              <button class="btn" type="button" id="bingo-reset-words">Restaurar palabras navideñas</button>
+              <button class="btn danger" type="button" id="bingo-del">Eliminar bingo</button>
+            </div>
+            <p class="muted small" style="margin:0">Al guardar, todos reciben un cartón nuevo.</p>
+          </form>
+        </details>
+      </section>`;
+    const f = $('#bingo-edit');
+    $('#bingo-reset-words').onclick = () => { f.elements.words.value = BINGO_WORDS.join('\n'); };
+    f.onsubmit = (ev) => {
+      ev.preventDefault();
+      busy(ev.submitter, async () => {
+        const { error } = await sb.rpc('update_bingo', { p_game: id, p_title: f.elements.title.value.trim(),
+          p_mode: f.elements.mode.value, p_words: readLines(f.elements.words.value), p_rule: f.elements.rule.value });
+        if (error) throw error;
+        toast('Bingo actualizado'); ping(); await load();
+      });
+    };
+    $('#bingo-del').onclick = (ev) => {
+      if (!confirm('¿Eliminar este bingo? No se puede deshacer.')) return;
+      busy(ev.target, async () => {
+        const { error } = await sb.rpc('delete_bingo', { p_game: id }); if (error) throw error;
+        ping(); go(`#/g/${code}/bingo`);
+      });
+    };
+    $('#admin').hidden = st.status === 'playing';
+  }
+  goLive(g.id, reload);
+  every(5000, reload);
+}
+
+/* ---------- 🗳️ ¿QUIÉN ES MÁS PROBABLE? ---------- */
+async function renderVotes(code, id) {
+  const page = await gamePage(code, 'votos');
+  if (!page) return;
+  const { g, isOwner } = page;
+  app.innerHTML = `
+    <a href="#/g/${esc(code)}/votos" class="link small back">← Votaciones</a>
+    <div id="tv"><p class="loading">Cargando…</p></div>
+    ${isOwner ? '<div id="admin"></div>' : ''}`;
+  const tv = $('#tv');
+  let st = null, key = '', autoSent = -1, shown = '';
+
+  const load = async () => {
+    const { data, error } = await sb.rpc('vote_state', { p_game: id });
+    if (error) throw error;
+    st = data;
+    const k = JSON.stringify([st.status, st.current, st.voted, st.my_vote, st.players, st.results, st.title, st.total]);
+    if (k !== key) { key = k; paint(); }
+    if (st.is_owner && st.status === 'voting' && st.voted >= st.players && autoSent !== st.current) {
+      autoSent = st.current;
+      control('reveal').catch(() => { autoSent = -1; });
+    }
+  };
+  const reload = serial(load);
+  const control = async (action) => {
+    const { error } = await sb.rpc('vote_control', { p_game: id, p_action: action });
+    if (error) throw error;
+    ping(); await load();
+  };
+
+  const paint = () => {
+    const owner = st.is_owner;
+    const last = st.current + 1 >= st.total;
+    const admin = $('#admin');
+    if (admin) admin.hidden = !['lobby', 'finished'].includes(st.status);
+    if (st.status === 'lobby') {
+      tv.innerHTML = `
+        <section class="card center tv-lobby">
+          <div class="tv-big" aria-hidden="true">🗳️</div>
+          <h1>${esc(st.title)}</h1>
+          <p class="muted">${st.total} ${st.total === 1 ? 'frase' : 'frases'} · votación secreta</p>
+          <p>${owner ? 'Cuando todos tengan esto abierto, empieza.' : 'Esperando a que el organizador empiece…'}</p>
+          ${owner ? '<button class="btn primary block" data-act="next">Empezar ▶</button>' : '<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>'}
+        </section>`;
+    } else if (st.status === 'voting') {
+      tv.innerHTML = `
+        <section class="card">
+          <div class="tv-top"><span class="muted small">Frase ${st.current + 1} de ${st.total}</span>
+            <span class="muted small">${st.voted}/${st.players} votaron</span></div>
+          <h2 class="tv-question" style="margin-top:10px">${esc(st.prompt)}</h2>
+          <div class="who-grid">
+            ${st.members.map((m) => `
+              <button class="who ${st.my_vote === m.id ? 'chosen' : ''}" data-vote="${m.id}">
+                ${avatar(m.name, m.avatar_url, 44)}<span>${esc(m.name)}${m.id === user.id ? ' <small class="muted">(tú)</small>' : ''}</span></button>`).join('')}
+          </div>
+          <p class="center tv-status">${st.my_vote ? '✓ Voto enviado (puedes cambiarlo hasta que se revele)' : 'Toca a la persona que escojas'}</p>
+          ${owner ? '<div class="tv-host"><span class="muted small">Se revela sola cuando todos voten</span><button class="btn" data-act="reveal">Revelar ahora</button></div>' : ''}
+        </section>`;
+    } else if (st.status === 'reveal') {
+      const res = st.results || [];
+      const max = res[0]?.votes || 1;
+      const tag = String(st.current);
+      if (res.length && shown !== tag) { shown = tag; celebrate(); }
+      tv.innerHTML = `
+        <section class="card">
+          <div class="tv-top"><span class="muted small">Frase ${st.current + 1} de ${st.total}</span></div>
+          <h2 class="tv-question" style="margin-top:10px">${esc(st.prompt)}</h2>
+          ${res.length ? `
+            <div class="vote-winner">${avatar(res[0].name, res[0].avatar_url, 72)}<strong>👑 ${esc(res[0].name)}</strong>
+              <span class="muted small">${res[0].votes} ${res[0].votes === 1 ? 'voto' : 'votos'}</span></div>
+            <ul class="bars">${res.map((r) => `
+              <li>${avatar(r.name, r.avatar_url, 28)}<span class="nm">${esc(r.name)}</span>
+                <span class="bar"><i style="width:${(r.votes / max) * 100}%"></i></span><b>${r.votes}</b></li>`).join('')}</ul>`
+            : '<p class="muted center">Nadie votó en esta frase 🤷</p>'}
+          ${owner ? `<button class="btn primary block" data-act="next">${last ? 'Terminar 🏁' : 'Siguiente frase ▶'}</button>
+              <button class="link small stop-link" data-act="restart">⏹ Detener y volver al inicio (para editar frases)</button>`
+            : '<p class="muted small center">El organizador pasará a la siguiente frase…</p>'}
+        </section>`;
+    } else {
+      tv.innerHTML = `
+        <section class="card center">
+          <div class="tv-big" aria-hidden="true">🏁</div>
+          <h1>¡Fin de la votación!</h1>
+          <p class="muted">Gracias por votar. ${owner ? 'Puedes editar las frases abajo y jugar otra vez.' : ''}</p>
+          ${owner ? '<button class="btn" data-act="restart">Jugar de nuevo</button>' : ''}
+        </section>`;
+    }
+  };
+
+  tv.onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.vote) {
+      const target = b.dataset.vote;
+      st.my_vote = target; key = ''; paint();
+      sb.rpc('vote_cast', { p_game: id, p_target: target }).then(({ error }) => {
+        if (error) toast(errMsg(error), true);
+        ping(); reload();
+      });
+      return;
+    }
+    const act = b.dataset.act;
+    if (!act) return;
+    if (act === 'restart' && !confirm('¿Jugar de nuevo? Se borran los votos.')) return;
+    if (act === 'next') autoSent = -1;
+    busy(b, () => control(act));
+  };
+
+  await load();
+  if (isOwner) {
+    const { data: row } = await sb.from('vote_games').select('prompts').eq('id', id).single();
+    $('#admin').innerHTML = `
+      <section class="card">
+        <details>
+          <summary><h2>✏️ Editar frases</h2></summary>
+          <form id="vote-edit" class="stack">
+            <label>Nombre<input name="title" required maxlength="80" value="${esc(st.title)}"></label>
+            <label>Frases (una por línea; quita o agrega las que quieras)${linesBox('prompts', row?.prompts || VOTE_PROMPTS, 12)}</label>
+            <div class="actions">
+              <button class="btn primary" type="submit">Guardar cambios</button>
+              <button class="btn" type="button" id="vote-reset">Restaurar frases originales</button>
+              <button class="btn danger" type="button" id="vote-del">Eliminar</button>
+            </div>
+          </form>
+        </details>
+      </section>`;
+    const f = $('#vote-edit');
+    $('#vote-reset').onclick = () => { f.elements.prompts.value = VOTE_PROMPTS.join('\n'); };
+    f.onsubmit = (ev) => {
+      ev.preventDefault();
+      busy(ev.submitter, async () => {
+        const { error } = await sb.rpc('update_vote_game', { p_game: id, p_title: f.elements.title.value.trim(), p_prompts: readLines(f.elements.prompts.value) });
+        if (error) throw error;
+        toast('Frases actualizadas'); ping(); await load();
+      });
+    };
+    $('#vote-del').onclick = (ev) => {
+      if (!confirm('¿Eliminar esta votación? No se puede deshacer.')) return;
+      busy(ev.target, async () => {
+        const { error } = await sb.rpc('delete_vote_game', { p_game: id }); if (error) throw error;
+        ping(); go(`#/g/${code}/votos`);
+      });
+    };
+    $('#admin').hidden = !['lobby', 'finished'].includes(st.status);
+  }
+  goLive(g.id, reload);
+  every(4000, reload);
+}
+
+/* ---------- 🎡 RULETA DE RETOS ---------- */
+const WHEEL_COLORS = ['#e5534b', '#2f7de1', '#d99a0b', '#2a9d63', '#9b59d0', '#ff7a45', '#16a3b8', '#d6457f'];
+
+async function renderRoulette(code) {
+  const page = await gamePage(code, 'ruleta');
+  if (!page) return;
+  const { g, isOwner } = page;
+  const [{ data: games, error }, { data: members, error: e2 }] = await Promise.all([
+    sb.from('roulette_games').select('*').eq('group_id', g.id).order('created_at').limit(1),
+    sb.from('members').select('user_id, name, avatar_url').eq('group_id', g.id).order('name'),
+  ]);
+  if (error) throw error;
+  if (e2) throw e2;
+  let r = games[0];
+  if (!r) {
+    app.innerHTML = `<a href="#/g/${esc(code)}" class="link small back">← ${esc(g.name)}</a>
+      <section class="card center"><p class="muted">El organizador aún no prepara la ruleta.</p></section>`;
+    return;
+  }
+  const seg = 360 / members.length;
+  const idxOf = (uid) => Math.max(0, members.findIndex((m) => m.user_id === uid));
+  const angleFor = (spins, uid) => spins * 360 * 6 + (360 - (idxOf(uid) + 0.5) * seg);
+  const grad = members.map((_, i) => `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+  const short = members.length > 10;
+
+  app.innerHTML = `
+    <a href="#/g/${esc(code)}" class="link small back">← ${esc(g.name)}</a>
+    ${gameHero('🎡', esc(r.title), 'La ruleta escoge a alguien del evento y le asigna un reto.')}
+    <section class="card center">
+      <div class="wheel-wrap">
+        <div class="wheel-pointer" aria-hidden="true">▼</div>
+        <div class="wheel" id="wheel" style="background:conic-gradient(${grad})">
+          ${members.map((m, i) => `<span class="wl" style="transform:rotate(${(i + 0.5) * seg}deg)"><b>${esc(short ? m.name.split(' ')[0].slice(0, 8) : m.name.slice(0, 14))}</b></span>`).join('')}
+        </div>
+      </div>
+      <div id="result" class="spin-result" aria-live="polite"></div>
+      ${isOwner ? '<button class="btn primary block" id="spin" style="margin-top:14px">Girar la ruleta 🎡</button>'
+        : '<p class="muted small" style="margin-top:14px">El organizador hace girar la ruleta.</p>'}
+    </section>
+    ${isOwner ? `
+      <section class="card">
+        <details>
+          <summary><h2>✏️ Editar retos</h2></summary>
+          <form id="roulette-edit" class="stack">
+            <label>Nombre<input name="title" required maxlength="80" value="${esc(r.title)}"></label>
+            <label>Retos (uno por línea)${linesBox('challenges', r.challenges, 12)}</label>
+            <div class="actions">
+              <button class="btn primary" type="submit">Guardar retos</button>
+              <button class="btn" type="button" id="roulette-reset">Restaurar retos originales</button>
+            </div>
+          </form>
+        </details>
+      </section>` : ''}`;
+
+  const wheel = $('#wheel');
+  const showResult = () => {
+    $('#result').innerHTML = r.target_name ? `
+      <div class="muted small">Le tocó a</div>
+      <div class="win-name">🎯 ${esc(r.target_name)}${r.target_id === user.id ? ' (¡tú!)' : ''}</div>
+      <div class="challenge">${esc(r.challenge)}</div>` : '<p class="muted">Aún no se ha girado.</p>';
+  };
+  wheel.style.transition = 'none';
+  wheel.style.transform = `rotate(${r.target_id ? angleFor(0, r.target_id) : 0}deg)`;
+  showResult();
+  let spinsSeen = r.spins;
+
+  const load = async () => {
+    const { data, error: e } = await sb.from('roulette_games').select('*').eq('id', r.id).single();
+    if (e) throw e;
+    if (data.target_id && !members.some((m) => m.user_id === data.target_id)) {   // llegó alguien nuevo
+      stopTimers(); return renderRoulette(code);
+    }
+    const prev = r; r = data;
+    if (r.spins !== spinsSeen) {
+      spinsSeen = r.spins;
+      $('#result').innerHTML = '<p class="muted">Girando…</p>';
+      if (prefs.motion === 'off') { showResult(); celebrate(); return; }
+      wheel.style.transition = 'none';
+      wheel.style.transform = `rotate(${prev.target_id ? angleFor(0, prev.target_id) : 0}deg)`;
+      wheel.offsetWidth; // reinicia la animación
+      wheel.style.transition = 'transform 4.5s cubic-bezier(.15,.85,.25,1)';
+      wheel.style.transform = `rotate(${angleFor(1, r.target_id)}deg)`;
+      setTimeout(() => { showResult(); celebrate(); }, 4600);
+    }
+  };
+  const reload = serial(load);
+
+  const spin = $('#spin');
+  if (spin) spin.onclick = () => busy(spin, async () => {
+    const { error: e } = await sb.rpc('roulette_spin', { p_game: r.id });
+    if (e) throw e;
+    ping(); await load();
+    await new Promise((res) => setTimeout(res, 4600));
+  });
+
+  const f = $('#roulette-edit');
+  if (f) {
+    $('#roulette-reset').onclick = () => { f.elements.challenges.value = CHALLENGES.join('\n'); };
+    f.onsubmit = (ev) => {
+      ev.preventDefault();
+      busy(ev.submitter, async () => {
+        const { error: e } = await sb.rpc('update_roulette', { p_game: r.id, p_title: f.elements.title.value.trim(), p_challenges: readLines(f.elements.challenges.value) });
+        if (e) throw e;
+        toast('Retos guardados'); ping();
+      });
+    };
+  }
+  goLive(g.id, reload);
+  every(5000, reload);
+}
+
+/* ---------- 🏆 CONCURSOS CON FOTO ---------- */
+const PHOTO_BUCKET = 'playevent-fotos';
+
+// Reduce la foto a máximo 900 px por lado (JPEG ~100 KB)
+async function fitJpeg(file, max = 900) {
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    i.src = URL.createObjectURL(file);
+  });
+  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(img.src);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+}
+
+// Borra las fotos de concursos de un evento (o de un concurso)
+async function purgePhotos(groupId, contestId = null) {
+  const store = sb.storage.from(PHOTO_BUCKET);
+  const folders = contestId ? [contestId]
+    : ((await store.list(groupId, { limit: 1000 })).data || []).map((f) => f.name);
+  for (const c of folders) {
+    const { data: files } = await store.list(`${groupId}/${c}`, { limit: 1000 });
+    if (files?.length) await store.remove(files.map((f) => `${groupId}/${c}/${f.name}`));
+  }
+}
+
+async function renderContest(code, id) {
+  const page = await gamePage(code, 'concurso');
+  if (!page) return;
+  const { g, isOwner } = page;
+  app.innerHTML = `
+    <a href="#/g/${esc(code)}/concurso" class="link small back">← Concursos</a>
+    <div id="tv"><p class="loading">Cargando…</p></div>`;
+  const tv = $('#tv');
+  let st = null, key = '', celebrated = false, editing = false;
+
+  const load = async () => {
+    const { data, error } = await sb.rpc('contest_state', { p_contest: id });
+    if (error) throw error;
+    st = data;
+    const k = JSON.stringify([st.status, st.entries, st.my_vote, st.voters, st.title]);
+    if (k !== key && !editing) { key = k; paint(); }
+  };
+  const reload = serial(load);
+
+  const paint = () => {
+    const mine = st.entries.find((e) => e.me);
+    const ranked = [...st.entries].sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    const top = ranked[0];
+    if (st.status === 'closed' && top && !celebrated) { celebrated = true; celebrate(); }
+    if (st.status !== 'closed') celebrated = false;
+    const statusText = { open: '📸 Recibiendo fotos', voting: '🗳️ Votación abierta', closed: '🏁 Terminado' }[st.status];
+    tv.innerHTML = `
+      ${gameHero('🏆', esc(st.title), statusText)}
+      ${st.status === 'closed' && top ? `
+        <section class="card center">
+          <div class="muted small">Ganador</div>
+          <img class="contest-win" src="${esc(top.photo_url)}" alt="Foto de ${esc(top.name)}">
+          <div class="win-name">👑 ${esc(top.name)}</div>
+          <div class="muted small">${top.votes} ${top.votes === 1 ? 'voto' : 'votos'}</div>
+        </section>` : ''}
+      ${st.status === 'open' ? `
+        <section class="card">
+          <h2>${mine ? 'Tu foto ya está participando ✓' : 'Sube tu foto para participar'}</h2>
+          <label class="btn primary block upload-btn">📷 ${mine ? 'Cambiar mi foto' : 'Tomar o escoger foto'}
+            <input type="file" accept="image/*" id="photo-in" hidden></label>
+          ${mine ? '<button class="btn block" style="margin-top:8px" data-remove="me">Quitar mi foto</button>' : ''}
+        </section>` : ''}
+      <section class="card">
+        <h2>${st.status === 'voting' ? 'Toca la foto que más te guste' : `Participantes (${st.entries.length})`}</h2>
+        ${st.status === 'voting' ? `<p class="muted small">No puedes votar por tu propia foto. ${st.voters} ${st.voters === 1 ? 'persona ha' : 'personas han'} votado.</p>` : ''}
+        <div class="photo-grid">
+          ${(st.status === 'closed' ? ranked : st.entries).map((e) => `
+            <figure class="entry ${st.my_vote === e.user_id ? 'chosen' : ''} ${e.me ? 'mine' : ''}">
+              <button class="entry-img" ${st.status === 'voting' && !e.me ? `data-vote="${e.user_id}"` : ''} aria-label="Foto de ${esc(e.name)}">
+                <img src="${esc(e.photo_url)}" alt="" loading="lazy">
+                ${st.my_vote === e.user_id ? '<span class="voted">✓ Tu voto</span>' : ''}
+              </button>
+              <figcaption>${esc(e.name)}${e.me ? ' <small class="muted">(tú)</small>' : ''}
+                ${st.status === 'closed' ? ` · <b>${e.votes}</b>` : ''}
+                ${isOwner && st.status === 'open' && !e.me ? `<button class="icon-btn" data-remove="${e.user_id}" aria-label="Quitar foto">${TRASH}</button>` : ''}</figcaption>
+            </figure>`).join('') || '<p class="muted">Aún no hay fotos.</p>'}
+        </div>
+        ${isOwner ? `
+          <div class="actions" style="margin-top:14px">
+            ${st.status === 'open' ? `<button class="btn primary" data-act="voting" ${st.entries.length < 2 ? 'disabled' : ''}>Abrir votación 🗳️</button>` : ''}
+            ${st.status === 'voting' ? '<button class="btn primary" data-act="close">Cerrar y ver ganador 🏆</button>' : ''}
+            ${st.status !== 'open' ? '<button class="btn" data-act="reopen">Volver a recibir fotos</button>' : ''}
+            <button class="btn" data-act="rename">✏️ Cambiar nombre</button>
+            <button class="btn danger" data-act="delete">Eliminar</button>
+          </div>` : ''}
+      </section>`;
+    const input = $('#photo-in');
+    if (input) input.onclick = () => { editing = true; };   // que no se redibuje mientras escoge la foto
+    if (input) input.addEventListener('cancel', () => { editing = false; });
+    if (input) input.onchange = () => {
+      editing = false;
+      const file = input.files[0];
+      if (!file) return;
+      busy(null, async () => {
+        toast('Subiendo foto…');
+        const blob = await fitJpeg(file);
+        const path = `${g.id}/${id}/${user.id}.jpg`;
+        const store = sb.storage.from(PHOTO_BUCKET);
+        const { error } = await store.upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+        if (error) throw error;
+        const url = `${store.getPublicUrl(path).data.publicUrl}?v=${Date.now()}`;
+        const { error: e2 } = await sb.rpc('contest_submit', { p_contest: id, p_photo_url: url });
+        if (e2) throw e2;
+        toast('¡Tu foto está participando! 📸'); ping(); await load();
+      });
+    };
+  };
+
+  tv.onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.vote) {
+      const target = b.dataset.vote;
+      return busy(null, async () => {
+        const { error } = await sb.rpc('contest_vote', { p_contest: id, p_entry_user: target });
+        if (error) throw error;
+        toast('¡Voto registrado! Puedes cambiarlo mientras siga abierta'); ping(); await load();
+      });
+    }
+    if (b.dataset.remove) {
+      const who = b.dataset.remove === 'me' ? user.id : b.dataset.remove;
+      if (!confirm(who === user.id ? '¿Quitar tu foto del concurso?' : '¿Quitar esta foto del concurso?')) return;
+      return busy(b, async () => {
+        const { error } = await sb.rpc('contest_remove_entry', { p_contest: id, p_user: who });
+        if (error) throw error;
+        await sb.storage.from(PHOTO_BUCKET).remove([`${g.id}/${id}/${who}.jpg`]);
+        ping(); await load();
+      });
+    }
+    const act = b.dataset.act;
+    if (!act) return;
+    if (act === 'rename') {
+      editing = true;
+      const title = prompt('Nombre del concurso:', st.title);
+      editing = false;
+      if (!title || !title.trim()) return;
+      return busy(b, async () => {
+        const { error } = await sb.rpc('update_contest', { p_contest: id, p_title: title.trim() });
+        if (error) throw error;
+        ping(); await load();
+      });
+    }
+    if (act === 'delete') {
+      if (!confirm('¿Eliminar este concurso con todas sus fotos? No se puede deshacer.')) return;
+      return busy(b, async () => {
+        await purgePhotos(g.id, id);
+        const { error } = await sb.rpc('delete_contest', { p_contest: id });
+        if (error) throw error;
+        ping(); go(`#/g/${code}/concurso`);
+      });
+    }
+    if (act === 'reopen' && !confirm('¿Volver a recibir fotos? Se borran los votos.')) return;
+    busy(b, async () => {
+      const { error } = await sb.rpc('contest_control', { p_contest: id, p_action: act });
+      if (error) throw error;
+      ping(); await load();
+    });
+  };
+
+  await load();
+  goLive(g.id, reload);
+  every(5000, reload);
 }
 
 /* ---------- arranque ---------- */

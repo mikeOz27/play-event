@@ -124,3 +124,73 @@ export const BANK = {
     ['¿En qué saga aparece el capitán Jack Sparrow?', 'Piratas del Caribe', 'Hook', 'Peter Pan', 'Moana'],
   ],
 };
+
+/* ---------- Contenido precargado de los otros juegos (todo se puede editar) ---------- */
+export const BINGO_WORDS = [
+  'Pesebre', 'Natilla', 'Buñuelos', 'Villancico', 'Árbol', 'Estrella', 'Regalo', 'Novena',
+  'Velitas', 'Reyes Magos', 'Papá Noel', 'Niño Dios', 'Reno', 'Trineo', 'Nieve', 'Galletas',
+  'Luces', 'Guirnalda', 'Campana', 'Ángel', 'Tamal', 'Lechona', 'Aguinaldo', 'Pastores',
+  'Mula y buey', 'Bastón de dulce', 'Corona', 'Calcetín', 'Chimenea', 'Chocolate', 'Uvas',
+  'Año Viejo', 'Brindis', 'Abrazo', 'Duende', 'Muñeco de nieve', 'Esfera', 'Moño', 'Tarjeta', 'Familia',
+];
+
+export const VOTE_PROMPTS = [
+  '¿Quién es más probable que llegue tarde a la cena de Navidad?',
+  '¿Quién es más probable que se duerma antes de las 12?',
+  '¿Quién es más probable que se coma el último buñuelo?',
+  '¿Quién es más probable que abra los regalos antes de tiempo?',
+  '¿Quién es más probable que cante villancicos a todo pulmón?',
+  '¿Quién es más probable que olvide comprar el regalo?',
+  '¿Quién es más probable que regale algo que ya tenía guardado?',
+  '¿Quién es más probable que baile toda la noche?',
+  '¿Quién es más probable que llore con una película de Navidad?',
+  '¿Quién es más probable que se tome mil fotos en la reunión?',
+  '¿Quién es más probable que se ría de su propio chiste?',
+  '¿Quién es más probable que se vuelva famoso en internet?',
+  '¿Quién es más probable que queme la comida?',
+  '¿Quién es más probable que se quede pegado al celular en la cena?',
+  '¿Quién es más probable que organice la próxima reunión?',
+  '¿Quién es más probable que diga "ya voy" y llegue en una hora?',
+  '¿Quién es más probable que repita comida tres veces?',
+  '¿Quién es más probable que termine dormido en el sofá?',
+  '¿Quién es más probable que haga el mejor regalo?',
+  '¿Quién es más probable que sepa todos los chismes de la familia?',
+  '¿Quién es más probable que se ponga el suéter navideño más feo?',
+  '¿Quién es más probable que se gaste el aguinaldo el mismo día?',
+  '¿Quién es más probable que rompa algo en la fiesta?',
+  '¿Quién es más probable que gane todos los juegos de hoy?',
+  '¿Quién es más probable que se ofrezca a lavar los platos?',
+];
+
+export const CHALLENGES = [
+  'Canta un villancico completo',
+  'Imita a alguien de la familia y que adivinen quién es',
+  'Baila 30 segundos sin música',
+  'Cuenta tu mejor chiste',
+  'Haz tu mejor imitación de Papá Noel',
+  'Di 3 cosas bonitas de la persona a tu derecha',
+  'Cuenta tu recuerdo navideño favorito',
+  'Habla como robot hasta tu próximo turno',
+  'Haz 10 sentadillas',
+  'Di "tres tristes tigres tragaban trigo en un trigal" 3 veces rápido',
+  'Saca a bailar a la persona que tú escojas',
+  'Imita a un animal y que adivinen cuál es',
+  'Cuenta la anécdota más chistosa que te haya pasado',
+  'Haz un brindis por la familia',
+  'Canta el coro de una canción que todos conozcan',
+  'Habla con acento extranjero durante 2 minutos',
+  'Haz mímica de una película navideña y que la adivinen',
+  'Dale un abrazo a cada persona del evento',
+  'Inventa un poema de 4 versos sobre la Navidad',
+  'Haz tu mejor cara de sorpresa para una foto',
+  'Haz tu mejor pose de modelo',
+  'Cuéntanos qué le pedirías al Niño Dios',
+  'Camina como pingüino por toda la sala',
+  'Elige a alguien para que haga el próximo reto contigo',
+  'Adivina la edad de la persona que te señalen',
+];
+
+export const CONTEST_IDEAS = [
+  'Mejor suéter navideño', 'Mejor decoración', 'Plato más rico', 'Mejor foto familiar',
+  'Mejor disfraz', 'Mejor pesebre', 'Mejor regalo envuelto',
+];
